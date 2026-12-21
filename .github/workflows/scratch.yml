@@ -1,0 +1,24 @@
+name: Scratch
+on:
+  push:
+    paths: ["scratch/approve-trigger"]
+permissions:
+  contents: read
+concurrency:
+  group: e2e-service-user
+  cancel-in-progress: false
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: node ../scratch/approve.ts
+        working-directory: e2e
+        env:
+          E2E_GITHUB_USERNAME: ${{ vars.E2E_GITHUB_USERNAME }}
+          E2E_GITHUB_PASSWORD: ${{ secrets.E2E_GITHUB_PASSWORD }}
+          E2E_GITHUB_TOTP_SECRET: ${{ secrets.E2E_GITHUB_TOTP_SECRET }}

@@ -25768,6 +25768,44 @@ function createGitHubApi(octokit) {
     }
   };
 }
+function createWorkflowRunsApi(octokit, { owner, repo }, runId) {
+  const { rest } = octokit;
+  let workflow;
+  const toRun = (run2) => ({
+    id: run2.id,
+    event: run2.event,
+    completed: run2.status === "completed",
+    url: run2.html_url
+  });
+  return {
+    async listRuns(headSha) {
+      workflow ??= rest.actions.getWorkflowRun({ owner, repo, run_id: runId }).then(({ data: data2 }) => data2.workflow_id);
+      const { data } = await rest.actions.listWorkflowRuns({
+        owner,
+        repo,
+        workflow_id: await workflow,
+        head_sha: headSha,
+        ...PAGE
+      });
+      return data.workflow_runs.toSorted((one, other) => other.run_number - one.run_number).map(toRun);
+    },
+    async getRun(id) {
+      const { data } = await rest.actions.getWorkflowRun({ owner, repo, run_id: id });
+      return toRun(data);
+    },
+    async rerun(run2) {
+      try {
+        await rest.actions.reRunWorkflow({ owner, repo, run_id: run2.id });
+      } catch (error2) {
+        if (!isHttpError(error2, 403)) throw error2;
+        throw new Error(
+          `GitHub did not let PR Ignore run its check again. Give the workflow the "actions: write" permission. GitHub never grants it for pull requests from forks: run the check again by hand at ${run2.url}`,
+          { cause: error2 }
+        );
+      }
+    }
+  };
+}
 async function readFile(octokit, params) {
   try {
     const { data } = await octokit.rest.repos.getContent(params);
@@ -25785,11 +25823,59 @@ function isHttpError(error2, status) {
   return typeof error2 === "object" && error2 !== null && "status" in error2 && error2.status === status;
 }
 
+// src/recheck.ts
+var CHECK_EVENTS = /* @__PURE__ */ new Set(["pull_request", "pull_request_target"]);
+function changesApproval(action, state) {
+  if (action === "edited") return false;
+  if (action === "submitted") return String(state).toLowerCase() !== "commented";
+  return true;
+}
+async function recheck(api, headSha, options = {}) {
+  const {
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    pollMs = 5e3,
+    appearMs = 6e4,
+    finishMs = 3e5
+  } = options;
+  const commit = headSha.slice(0, 7);
+  async function poll(limit, look) {
+    for (let waited = 0; ; waited += pollMs) {
+      const found = await look();
+      if (found !== void 0 || waited >= limit) return found;
+      await sleep(pollMs);
+    }
+  }
+  const latest = await poll(
+    appearMs,
+    async () => (await api.listRuns(headSha)).find((run2) => CHECK_EVENTS.has(run2.event))
+  );
+  if (!latest) {
+    throw new Error(
+      `PR Ignore has not checked commit ${commit}, so there is no check to run again. The workflow has to run on the pull_request event as well. Push a commit or edit the pull request to start the check.`
+    );
+  }
+  const finished = latest.completed ? latest : await poll(finishMs, async () => {
+    const run2 = await api.getRun(latest.id);
+    return run2.completed ? run2 : void 0;
+  });
+  if (!finished) {
+    throw new Error(
+      `The PR Ignore check of commit ${commit} is still running, so it cannot be run again. Run it again by hand once it has finished: ${latest.url}`
+    );
+  }
+  await api.rerun(finished);
+  return finished;
+}
+
 // src/main.ts
 var MAX_LISTED_FILES = 50;
 async function run() {
   const pr = pullRequestFromEvent();
   const octokit = getOctokit(getInput("github-token", { required: true }));
+  if (context2.eventName === "pull_request_review") {
+    await runAgainAfterReview(octokit);
+    return;
+  }
   const result = await checkPullRequest(createGitHubApi(octokit), pr);
   await report(result);
   setOutput("ignored", result.filesNeedingReview.length === 0 && result.review === void 0);
@@ -25797,6 +25883,26 @@ async function run() {
   setOutput("files-needing-review", JSON.stringify(result.filesNeedingReview));
   if (result.passed) info(result.message);
   else setFailed(result.message);
+}
+async function runAgainAfterReview(octokit) {
+  const { action, review, pull_request: pullRequest } = context2.payload;
+  if (!changesApproval(action, review?.state)) {
+    info(
+      "This review does not change whether the pull request is approved, so the result of the PR Ignore check stands."
+    );
+    return;
+  }
+  const headSha = pullRequest?.head?.sha;
+  if (typeof headSha !== "string") {
+    throw new Error("The pull_request_review event does not name the commit that was reviewed.");
+  }
+  const run2 = await recheck(createWorkflowRunsApi(octokit, context2.repo, context2.runId), headSha);
+  const message = `Running the PR Ignore check of commit ${headSha.slice(0, 7)} again, so that it takes the review into account.`;
+  info(`${message} ${run2.url}`);
+  summary.addHeading("PR Ignore", 3).addRaw(`${message}
+
+`).addLink("Check run", run2.url);
+  await writeSummary();
 }
 function pullRequestFromEvent() {
   const number = context2.payload.pull_request?.number;
@@ -25826,6 +25932,9 @@ ${applied}
   if (listed.length > 0) {
     summary.addHeading("Files that need review", 4).addList(more > 0 ? [...listed, `\u2026 and ${more} more`] : listed);
   }
+  await writeSummary();
+}
+async function writeSummary() {
   try {
     await summary.write();
   } catch (error2) {
