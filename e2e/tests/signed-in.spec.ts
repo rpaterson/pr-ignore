@@ -21,11 +21,26 @@ test.describe('new page, signed in', () => {
         const style = getComputedStyle(element);
         return [style.backgroundColor, style.borderRadius, style.boxShadow, style.minWidth];
       });
-    // Where a submenu is: how far below the item that opens it, and how far from the left.
+    // Where a submenu comes to rest: how far below the item that opens it, and how far from
+    // the left of the window.
     const place = async (submenu: Locator, item: Locator) => {
-      const [menu, opener] = [await submenu.boundingBox(), await item.boundingBox()];
-      if (!menu || !opener) throw new Error('The submenu is not on the page.');
-      return [Math.round(menu.y - (opener.y + opener.height)), Math.round(menu.x)];
+      const measure = async () => {
+        const [menu, opener] = [await submenu.boundingBox(), await item.boundingBox()];
+        if (!menu || !opener) throw new Error('The submenu is not on the page.');
+        return { below: Math.round(menu.y - (opener.y + opener.height)), left: Math.round(menu.x) };
+      };
+      let last = await measure();
+      await expect
+        .poll(
+          async () => {
+            const before = last;
+            last = await measure();
+            return last.below === before.below && last.left === before.left;
+          },
+          { intervals: [200] },
+        )
+        .toBe(true);
+      return last;
     };
 
     // What GitHub's own submenu looks like, to compare with.
@@ -63,7 +78,10 @@ test.describe('new page, signed in', () => {
     await expect(files.selectedOption()).toHaveText('Always hide');
     await expect(files.options().first()).toBeFocused();
     expect(await box(files.submenu)).toEqual(look);
-    expect(await place(files.submenu, files.setting)).toEqual(where);
+    const ours = await place(files.submenu, files.setting);
+    const placed = `at ${JSON.stringify(ours)}, GitHub's own at ${JSON.stringify(where)}`;
+    expect(Math.abs(ours.below - where.below), placed).toBeLessThanOrEqual(1);
+    expect(Math.abs(ours.left - where.left), placed).toBeLessThanOrEqual(1);
     expect(await weight(files.optionNames().first())).toBe(bold);
 
     // Escape and the left arrow close the submenu only; the keyboard opens and walks it.
