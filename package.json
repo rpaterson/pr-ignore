@@ -16,6 +16,7 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "node --test \"packages/*/test/**/*.test.ts\"",
+    "e2e": "npm run build && npm test --workspace e2e --",
     "lint": "biome check",
     "format": "biome check --write"
   },
