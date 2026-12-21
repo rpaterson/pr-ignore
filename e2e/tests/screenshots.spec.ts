@@ -49,7 +49,7 @@ function screenshots(run: typeof test, kind: FilesChanged['kind']) {
     await files.open(PUBLIC_REPOSITORY, MIXED.number);
     await files.notice.getByRole('button', { name: 'Show' }).click();
     await expect(files.notice).toContainText('Showing 10 files');
-    await files.label('deps.lock').scrollIntoViewIfNeeded();
+    await expect(files.label('docs/guide/intro.md')).toBeVisible();
     await screenshot(page, `${kind}-shown`);
   });
 }
