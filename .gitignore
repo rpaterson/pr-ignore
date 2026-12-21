@@ -1,0 +1,10 @@
+node_modules/
+*.tsbuildinfo
+
+# Build output. The Action bundle in /dist is committed on purpose: GitHub runs it directly.
+/packages/*/dist/
+
+# Playwright
+/e2e/test-results/
+/e2e/playwright-report/
+/e2e/.auth/
