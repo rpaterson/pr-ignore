@@ -165,6 +165,13 @@ test('new page: applies the setting chosen in the Diff settings menu', async () 
   controller.start();
   const menu = openModernSettings(document);
   await settle();
+  const trigger = menu.querySelector<HTMLElement>('[data-pr-ignore="trigger"]');
+  const description = () =>
+    trigger?.querySelector('[data-component="ActionList.Description"]')?.textContent;
+  assert.equal(description(), 'Always hide');
+
+  trigger?.click();
+  await settle();
   const items = menu.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]');
   assert.equal(items.length, 3);
 
@@ -172,7 +179,7 @@ test('new page: applies the setting chosen in the Diff settings menu', async () 
   await settle();
   assert.equal(settings.mode('octo/other#1'), 'show');
   assert.equal(hidingCss(document), '');
-  assert.equal(items[1]?.getAttribute('aria-checked'), 'true');
+  assert.equal(description(), 'Always show');
 });
 
 test('new page: waits for React before adding to the page, but hides right away', async () => {

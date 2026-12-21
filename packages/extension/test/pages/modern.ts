@@ -123,6 +123,20 @@ export function modernPage(fixture: PageFixture & { hydrated?: boolean }): JSDOM
   );
 }
 
+/** The inside of a menu item that has a description, and maybe an arrow to a submenu. */
+const content = (id: string, label: string, description: string, arrow: boolean) => `
+  <div class="prc-ActionList-ActionListContent-KBb8-"><span class="prc-ActionList-LeadingAction-hbWbh"
+    data-component="ActionList.Selection"><svg class="octicon octicon-check"></svg></span><span
+    class="prc-ActionList-ActionListSubContent-gKsFp"><div class="prc-ActionList-ItemDescriptionWrap-ujC8S"
+    data-description-variant="block"><span id="${id}--label" class="prc-ActionList-ItemLabel-81ohH"
+    data-component="ActionList.Item.Label">${label}</span><span id="${id}--block-description"
+    class="prc-ActionList-Description-Z-EZJ" data-component="ActionList.Description">${description}</span></div>${
+      arrow
+        ? `<span class="prc-ActionList-TrailingVisual-jwT9C" data-component="ActionList.TrailingVisual"
+             id="${id}--trailing-visual"><svg class="octicon octicon-chevron-right"></svg></span>`
+        : ''
+    }</span></div>`;
+
 /** Opens the Diff settings menu of the new page, which GitHub renders only while it is open. */
 export function openModernSettings(document: Document): HTMLElement {
   const item = (id: string, label: string, action: string, checked: boolean) => `
@@ -143,7 +157,7 @@ export function openModernSettings(document: Document): HTMLElement {
     <div data-component="Portal"><div role="none" data-component="ActionMenu.Overlay">
       <div class="prc-ActionMenu-ActionMenuContainer-Om1Qz">
         <ul class="prc-ActionList-ActionList-rPFF2" role="menu" aria-labelledby="_r_12p_"
-            data-component="ActionList">
+            data-component="ActionList" data-variant="inset" data-mixed-descriptions="true">
           <li class="prc-ActionList-Group-lMIPQ" data-component="ActionList.Group" role="none">
             <div role="presentation" aria-hidden="true" data-component="GroupHeadingWrap"
               class="prc-ActionList-GroupHeadingWrap-laXcX"><span
@@ -151,6 +165,22 @@ export function openModernSettings(document: Document): HTMLElement {
             <ul aria-label="Layout" role="group" class="prc-ActionList-GroupList-V5B3-">
               ${item('_r_1jv_', 'Unified', 'select_unified', true)}
               ${item('_r_1k0_', 'Split', 'select_split', false)}
+            </ul>
+          </li>
+          <li class="prc-ActionList-Divider-taVfb" aria-hidden="true" data-component="ActionList.Divider"></li>
+          <li class="prc-ActionList-Group-lMIPQ" data-component="ActionList.Group" role="none">
+            <ul aria-label="Whitespace changes" role="group" class="prc-ActionList-GroupList-V5B3-">
+              <li tabindex="-1" aria-labelledby="_r_1k2_--label _r_1k2_--trailing-visual"
+                  aria-describedby="_r_1k2_--block-description" role="menuitem" id="_r_1k2_"
+                  data-telemetry-action="pull_requests.diff_settings.open_whitespace_menu"
+                  aria-haspopup="true" aria-expanded="false" data-component="ActionList.Item"
+                  data-has-description="true" class="prc-ActionList-ActionListItem-So4vC"
+                  aria-keyshortcuts="w">${content(
+                    '_r_1k2_',
+                    'Whitespace changes',
+                    'Always show',
+                    true,
+                  )}</li>
             </ul>
           </li>
           <li class="prc-ActionList-Divider-taVfb" aria-hidden="true" data-component="ActionList.Divider"></li>
@@ -164,5 +194,35 @@ export function openModernSettings(document: Document): HTMLElement {
         </ul>
       </div>
     </div></div>`;
+  return portal.querySelector('ul[role="menu"]') as HTMLElement;
+}
+
+/** Opens the submenu of "Whitespace changes", which GitHub puts in a portal of its own. */
+export function openWhitespaceSubmenu(document: Document): HTMLElement {
+  document.getElementById('_r_1k2_')?.setAttribute('aria-expanded', 'true');
+  const option = (id: string, label: string, description: string, checked: boolean) => `
+    <li tabindex="${checked ? 0 : -1}" aria-labelledby="${id}--label"
+        aria-describedby="${id}--block-description" aria-checked="${checked}" role="menuitemradio"
+        id="${id}" data-telemetry-action="pull_requests.diff_settings.select_whitespace"
+        data-component="ActionList.Item" data-has-description="true"
+        class="prc-ActionList-ActionListItem-So4vC">${content(id, label, description, false)}</li>`;
+  const portal = document.createElement('div');
+  portal.setAttribute('data-component', 'Portal');
+  portal.innerHTML = `
+    <div role="none" data-component="ActionMenu.Overlay">
+      <div class="prc-ActionMenu-ActionMenuContainer-Om1Qz">
+        <ul class="prc-ActionList-ActionList-rPFF2" role="menu" data-component="ActionList"
+            aria-labelledby="_r_1k2_--label _r_1k2_--trailing-visual" data-variant="inset">
+          <li class="prc-ActionList-Group-lMIPQ" data-component="ActionList.Group" role="none">
+            <ul aria-label="Whitespace changes" role="group" class="prc-ActionList-GroupList-V5B3-">
+              ${option('_r_134_', 'Always show', 'Show in all files.', true)}
+              ${option('_r_135_', 'Always hide', 'Hide in all files.', false)}
+              ${option('_r_136_', 'Hide for this diff only', 'Other diffs stay unchanged.', false)}
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </div>`;
+  document.querySelector('#__primerPortalRoot__')?.append(portal);
   return portal.querySelector('ul[role="menu"]') as HTMLElement;
 }

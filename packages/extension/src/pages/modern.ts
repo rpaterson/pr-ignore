@@ -1,4 +1,4 @@
-import { MODE_LABELS, MODES, type Mode } from '../settings.ts';
+import { MODE_DESCRIPTIONS, MODE_LABELS, MODES, type Mode } from '../settings.ts';
 import {
   cssString,
   type DiffFile,
@@ -16,6 +16,29 @@ const TREE_ITEM = `${TREE} li[role="treeitem"]`;
 const BRANCH_NAME = 'a[data-component="BranchName"], a[class*="branchName"]';
 const SETTINGS_BUTTON = 'button[data-telemetry-action="pull_requests.diff_settings.open_menu"]';
 const SETTINGS_ITEM = '[data-telemetry-action^="pull_requests.diff_settings.select_"]';
+const ITEM_LABEL = '[data-component="ActionList.Item.Label"]';
+const ITEM_DESCRIPTION = '[data-component="ActionList.Description"]';
+const ITEM_TRAILING_VISUAL = '[data-component="ActionList.TrailingVisual"]';
+
+/** The name of the setting in the Diff settings menu. */
+const SETTING = 'Ignored files';
+
+/** What a copy of one of GitHub's menu items must not keep. */
+const FOREIGN_ATTRIBUTES = [
+  OWNED,
+  'aria-checked',
+  'aria-describedby',
+  'aria-expanded',
+  'aria-haspopup',
+  'aria-keyshortcuts',
+  'aria-labelledby',
+  'data-mode',
+  'data-telemetry-action',
+];
+
+/** Pixels between a menu item and its submenu, and between the submenu and the window. */
+const SUBMENU_GAP = 4;
+const VIEWPORT_MARGIN = 8;
 
 /** Conversations and check annotations inside the diff of a file. */
 const MARKERS = [
@@ -35,6 +58,10 @@ const TEXT_NODE = 3;
 export class ModernPage implements Page {
   readonly kind = 'modern';
   readonly #document: Document;
+  /** The open submenus, by the item that opened them, with what closes them. */
+  readonly #submenus = new Map<Element, (focusTrigger: boolean) => void>();
+  /** How many menu items have been made, to give each its own ids. */
+  #items = 0;
 
   constructor(document: Document) {
     this.#document = document;
@@ -135,6 +162,13 @@ export class ModernPage implements Page {
       if (!menu.querySelector(`[${OWNED}="settings"]`)) {
         menu.append(...this.#settings(menu, select));
       }
+      // The item that opens the submenu names the current choice, like GitHub's own.
+      const trigger = menu.querySelector(`[${OWNED}="trigger"]`);
+      if (trigger && trigger.getAttribute('data-mode') !== mode) {
+        trigger.setAttribute('data-mode', mode);
+        const description = trigger.querySelector(ITEM_DESCRIPTION);
+        if (description) description.textContent = MODE_LABELS[mode];
+      }
       for (const item of menu.querySelectorAll(`[${OWNED}="mode"]`)) {
         const checked = String(item.getAttribute('data-mode') === mode);
         if (item.getAttribute('aria-checked') !== checked) {
@@ -166,18 +200,29 @@ export class ModernPage implements Page {
         if (menu.getAttribute('aria-labelledby') === label) menus.add(menu);
       }
     }
-    return [...menus];
+    return [...menus].filter((menu) => !this.#isSubmenu(menu));
+  }
+
+  /** Whether `menu` is a submenu, such as the one of "Whitespace changes" or our own. */
+  #isSubmenu(menu: Element): boolean {
+    if (menu.closest(`[${OWNED}]`)) return true;
+    // A submenu is labelled by the item that opens it.
+    const labels = (menu.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean);
+    return labels.some(
+      (id) => this.#document.getElementById(id)?.closest('[role^="menuitem"]') != null,
+    );
   }
 
   /**
-   * Builds the "Ignored files" group from copies of GitHub's own "Layout" group, so that it
-   * looks and reads the same as the rest of the menu.
+   * Builds the "Ignored files" setting from copies of GitHub's own "Whitespace changes", so
+   * that it looks and works the same: an item that names the setting and the current choice,
+   * and opens a submenu with the options.
    */
   #settings(menu: Element, select: (mode: Mode) => void): HTMLElement[] {
-    const sampleItem = menu.querySelector('li[role="menuitemradio"]');
-    const sampleList = sampleItem?.parentElement;
+    const sample =
+      menu.querySelector('li[aria-haspopup="true"]') ?? menu.querySelector('li[role^="menuitem"]');
+    const sampleList = sample?.parentElement;
     const sampleGroup = sampleList?.parentElement;
-    const sampleHeading = sampleGroup?.querySelector('[data-component="GroupHeadingWrap"]');
     const sampleDivider = menu.querySelector('li[data-component="ActionList.Divider"]');
 
     const divider = copy(sampleDivider, false) ?? this.#document.createElement('li');
@@ -188,49 +233,182 @@ export class ModernPage implements Page {
     group.setAttribute(OWNED, 'settings');
     group.setAttribute('role', 'none');
 
-    const heading = copy(sampleHeading, true) ?? this.#document.createElement('div');
-    (heading.querySelector('span') ?? heading).textContent = 'Ignored files';
-
     const list = copy(sampleList, false) ?? this.#document.createElement('ul');
     list.setAttribute('role', 'group');
-    list.setAttribute('aria-label', 'Ignored files');
+    list.setAttribute('aria-label', SETTING);
 
-    for (const mode of MODES) {
-      const item = copy(sampleItem, true) ?? this.#document.createElement('li');
-      for (const attribute of ['aria-labelledby', 'aria-keyshortcuts', 'data-telemetry-action']) {
-        item.removeAttribute(attribute);
-      }
-      item.setAttribute(OWNED, 'mode');
-      item.setAttribute('data-mode', mode);
-      item.setAttribute('role', 'menuitemradio');
-      item.setAttribute('tabindex', '-1');
-      const label = item.querySelector('[data-component="ActionList.Item.Label"]') ?? item;
-      label.textContent = MODE_LABELS[mode];
+    const trigger = this.#item(sample, SETTING, '');
+    trigger.setAttribute(OWNED, 'trigger');
+    trigger.setAttribute('role', 'menuitem');
+    trigger.setAttribute('aria-haspopup', 'true');
+    trigger.setAttribute('aria-expanded', 'false');
 
-      const choose = (event: Event) => {
-        event.preventDefault();
-        select(mode);
-        this.#closeMenu(item);
-      };
-      item.addEventListener('click', choose);
-      item.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') choose(event);
-      });
-      list.append(item);
-    }
+    const open = () => this.#openSubmenu(menu, trigger, select);
+    trigger.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const close = this.#submenus.get(trigger);
+      if (close) close(false);
+      else open();
+    });
+    trigger.addEventListener('keydown', (event) => {
+      if (!['Enter', ' ', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      open();
+    });
 
-    group.append(heading, list);
+    list.append(trigger);
+    group.append(list);
     return [divider, group];
   }
 
-  /** Closes the menu `item` is in, the way pressing Escape does. */
-  #closeMenu(item: HTMLElement): void {
+  /** An item of the menu, made from a copy of one of GitHub's. */
+  #item(sample: Element | null | undefined, label: string, description: string): HTMLElement {
+    const item = copy(sample, true) ?? this.#document.createElement('li');
+    for (const attribute of FOREIGN_ATTRIBUTES) item.removeAttribute(attribute);
+    item.setAttribute('tabindex', '-1');
+
+    const id = `pr-ignore-item-${++this.#items}`;
+    const name = item.querySelector(ITEM_LABEL);
+    if (name) {
+      name.textContent = label;
+      name.id = `${id}-label`;
+      item.setAttribute('aria-labelledby', name.id);
+    } else {
+      item.textContent = label;
+    }
+    const detail = item.querySelector(ITEM_DESCRIPTION);
+    if (detail) {
+      detail.textContent = description;
+      detail.id = `${id}-description`;
+      item.setAttribute('aria-describedby', detail.id);
+    }
+    return item;
+  }
+
+  /** Opens the submenu with the options below the item that stands for the setting. */
+  #openSubmenu(menu: Element, trigger: HTMLElement, select: (mode: Mode) => void): void {
+    const list = trigger.parentElement;
+    const group = list?.parentElement;
+    if (!list || !group || this.#submenus.has(trigger)) return;
+    const view = this.#document.defaultView;
+
+    // The submenu lives inside GitHub's menu: a click on it must not count as a click outside
+    // the menu, which closes the menu, and it has to go when the menu goes.
+    const submenu = this.#document.createElement('div');
+    submenu.setAttribute(OWNED, 'submenu');
+    submenu.setAttribute('role', 'none');
+    submenu.className = 'pr-ignore-submenu';
+
+    const options = copy(menu, false) ?? this.#document.createElement('ul');
+    options.setAttribute('role', 'menu');
+    options.setAttribute('aria-label', SETTING);
+    options.removeAttribute('aria-labelledby');
+    options.removeAttribute('data-mixed-descriptions');
+    const optionGroup = copy(group, false) ?? this.#document.createElement('li');
+    optionGroup.removeAttribute(OWNED);
+    const optionList = copy(list, false) ?? this.#document.createElement('ul');
+
+    const place = () => {
+      if (submenu.isConnected) placeBelow(submenu, trigger, view);
+      else stop();
+    };
+    const stop = () => {
+      view?.removeEventListener('resize', place);
+      view?.removeEventListener('scroll', place, true);
+    };
+    const close = (focusTrigger: boolean) => {
+      stop();
+      this.#submenus.delete(trigger);
+      submenu.remove();
+      trigger.setAttribute('aria-expanded', 'false');
+      if (focusTrigger) trigger.focus();
+    };
+    const choose = (mode: Mode) => {
+      close(false);
+      select(mode);
+      this.#closeMenu(menu);
+    };
+
+    const current = trigger.getAttribute('data-mode');
+    const items = MODES.map((mode) => {
+      const item = this.#item(trigger, MODE_LABELS[mode], MODE_DESCRIPTIONS[mode]);
+      item.querySelector(ITEM_TRAILING_VISUAL)?.remove();
+      item.setAttribute(OWNED, 'mode');
+      item.setAttribute('data-mode', mode);
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(mode === current));
+      item.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        choose(mode);
+      });
+      return item;
+    });
+
+    submenu.addEventListener('keydown', (event) => {
+      // Tab closes the whole menu, which is GitHub's doing.
+      if (event.key === 'Tab') return;
+      // Every other key is for the submenu alone: GitHub's menu must not move its own focus,
+      // and Escape must not close it.
+      event.stopPropagation();
+      const at = items.indexOf(this.#document.activeElement as HTMLElement);
+      const focus = (index: number) => items.at(index % items.length)?.focus();
+      if (event.key === 'ArrowDown') focus(at + 1);
+      else if (event.key === 'ArrowUp') focus(at <= 0 ? -1 : at - 1);
+      else if (event.key === 'Home') focus(0);
+      else if (event.key === 'End') focus(-1);
+      else if (event.key === 'Escape' || event.key === 'ArrowLeft') close(true);
+      else if ((event.key === 'Enter' || event.key === ' ') && at >= 0) choose(MODES[at] as Mode);
+      else return;
+      event.preventDefault();
+    });
+
+    optionList.append(...items);
+    optionGroup.append(optionList);
+    options.append(optionGroup);
+    submenu.append(options);
+    group.append(submenu);
+    this.#submenus.set(trigger, close);
+    trigger.setAttribute('aria-expanded', 'true');
+
+    placeBelow(submenu, trigger, view);
+    view?.addEventListener('resize', place);
+    view?.addEventListener('scroll', place, true);
+    items[0]?.focus();
+  }
+
+  /** Closes `menu`, the way pressing Escape does. */
+  #closeMenu(menu: Element): void {
     const KeyboardEvent = this.#document.defaultView?.KeyboardEvent;
     if (!KeyboardEvent) return;
-    item.dispatchEvent(
+    menu.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }),
     );
   }
+}
+
+/**
+ * Puts `submenu` where GitHub puts its own: below the item that opens it, or above when
+ * there is no room below.
+ */
+function placeBelow(submenu: HTMLElement, trigger: Element, view: Window | null): void {
+  const anchor = trigger.getBoundingClientRect();
+  const box = submenu.getBoundingClientRect();
+  const height = view?.innerHeight ?? 0;
+  const width = view?.innerWidth ?? 0;
+
+  let top = anchor.bottom + SUBMENU_GAP;
+  const above = anchor.top - SUBMENU_GAP - box.height;
+  if (top + box.height > height - VIEWPORT_MARGIN && above >= VIEWPORT_MARGIN) top = above;
+  const left = Math.max(
+    VIEWPORT_MARGIN,
+    Math.min(anchor.left, width - VIEWPORT_MARGIN - box.width),
+  );
+
+  submenu.style.top = `${Math.round(top)}px`;
+  submenu.style.left = `${Math.round(left)}px`;
 }
 
 /** A copy of `sample` without ids, which have to stay unique. */

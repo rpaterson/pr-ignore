@@ -7,6 +7,13 @@ export const MODE_LABELS: Record<Mode, string> = {
   'show-once': 'Show for this diff only',
 };
 
+/** What each option does, in the words GitHub uses for its "Whitespace changes" setting. */
+export const MODE_DESCRIPTIONS: Record<Mode, string> = {
+  hide: 'Hide in all pull requests.',
+  show: 'Show in all pull requests.',
+  'show-once': 'Other diffs stay unchanged.',
+};
+
 export const MODES = Object.keys(MODE_LABELS) as Mode[];
 
 /** The saved preference, which applies to every pull request. */

@@ -57,7 +57,7 @@ export function filesChangedSuite(test: typeof anonymousTest, kind: FilesChanged
     await files.open(repository, MIXED.number);
 
     await files.openSettings();
-    await expect(files.options()).toHaveText([
+    await expect(files.optionNames()).toHaveText([
       'Always hide',
       'Always show',
       'Show for this diff only',

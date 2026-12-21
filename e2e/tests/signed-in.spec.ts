@@ -2,8 +2,9 @@
  * PR Ignore on the new "Files changed" page, which GitHub serves to signed-in users. These
  * tests sign in as a service user and only run where its credentials are available.
  */
+import type { Locator } from '@playwright/test';
 import { FilesChanged } from '../src/files-changed.ts';
-import { MIXED, PRIVATE_REPOSITORY } from '../src/fixtures.ts';
+import { MIXED, PRIVATE_REPOSITORY, PUBLIC_REPOSITORY } from '../src/fixtures.ts';
 import { filesChangedSuite } from '../src/suite.ts';
 import { expect, requireServiceUser, signedInTest as test } from '../src/test.ts';
 
@@ -11,6 +12,80 @@ test.describe('new page, signed in', () => {
   requireServiceUser();
 
   filesChangedSuite(test, 'new');
+
+  test('"Ignored files" is a submenu like GitHub\'s "Whitespace changes"', async ({ page }) => {
+    const files = new FilesChanged(page, 'new');
+    await files.open(PUBLIC_REPOSITORY, MIXED.number);
+    const box = (locator: Locator) =>
+      locator.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return [style.backgroundColor, style.borderRadius, style.boxShadow, style.minWidth];
+      });
+    const below = async (submenu: Locator, item: Locator) => {
+      const [menu, opener] = [await submenu.boundingBox(), await item.boundingBox()];
+      return menu && opener ? Math.round(menu.y - (opener.y + opener.height)) : undefined;
+    };
+
+    // What GitHub's own submenu looks like, to compare with.
+    await files.openMenu();
+    const whitespace = page.getByRole('menuitem', { name: /Whitespace changes/ });
+    await whitespace.click();
+    const theirs = page.locator('[data-component="ActionMenu.Overlay"]').last();
+    await expect(theirs.getByRole('menuitemradio')).toHaveCount(3);
+    const look = await box(theirs);
+    const gap = await below(theirs, whitespace);
+    const weight = (label: Locator) =>
+      label.evaluate((element) => getComputedStyle(element).fontWeight);
+    const bold = await weight(theirs.locator('[data-component="ActionList.Item.Label"]').first());
+    // GitHub's submenu is left alone.
+    await expect(theirs.locator('[data-pr-ignore]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(theirs.getByRole('menuitemradio')).toHaveCount(0);
+
+    // The item names the setting and the current choice, and does not show the options.
+    await expect(files.setting).toHaveAccessibleName('Ignored files');
+    await expect(files.setting).toContainText('Always hide');
+    await expect(files.setting).toHaveAttribute('aria-expanded', 'false');
+    await expect(files.submenu).toBeHidden();
+
+    // A click opens the options in a box like GitHub's, below the item.
+    await files.setting.click();
+    await expect(files.optionNames()).toHaveText([
+      'Always hide',
+      'Always show',
+      'Show for this diff only',
+    ]);
+    await expect(files.options().nth(2)).toContainText('Other diffs stay unchanged.');
+    await expect(files.selectedOption()).toHaveText('Always hide');
+    await expect(files.options().first()).toBeFocused();
+    expect(await box(files.submenu)).toEqual(look);
+    expect(await below(files.submenu, files.setting)).toBe(gap);
+    expect(await weight(files.optionNames().first())).toBe(bold);
+
+    // Escape and the left arrow close the submenu only; the keyboard opens and walks it.
+    await page.keyboard.press('Escape');
+    await expect(files.submenu).toBeHidden();
+    await expect(files.setting).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(files.options().first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(files.options().nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(files.submenu).toBeHidden();
+    await expect(files.setting).toBeVisible();
+
+    // Choosing an option closes the whole menu and applies the choice.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await expect(files.options().nth(1)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(files.setting).toBeHidden();
+    await expect(files.notice).toHaveCount(0);
+    await files.expectShown(MIXED.hidden, MIXED.hidden);
+
+    await files.openMenu();
+    await expect(files.setting).toContainText('Always show');
+  });
 
   test('reads .prignore of a private repository with the session of the user', async ({ page }) => {
     const files = new FilesChanged(page, 'new');

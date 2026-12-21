@@ -41,7 +41,7 @@ function screenshots(run: typeof test, kind: FilesChanged['kind']) {
     await expect(files.notice).toBeVisible();
     await files.openSettings();
     await expect(files.options()).toHaveCount(3);
-    await screenshot(page, `${kind}-settings`, { x: 0, y: 150, width: 1280, height: 560 });
+    await screenshot(page, `${kind}-settings`, { x: 0, y: 150, width: 1280, height: 690 });
   });
 
   run('ignored files shown', async ({ page }) => {

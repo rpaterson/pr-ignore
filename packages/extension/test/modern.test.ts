@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { detectPage } from '../src/pages/index.ts';
 import { ModernPage } from '../src/pages/modern.ts';
-import { modernPage, openModernSettings } from './pages/modern.ts';
+import type { Mode } from '../src/settings.ts';
+import { modernPage, openModernSettings, openWhitespaceSubmenu } from './pages/modern.ts';
 import { digest } from './pages/shared.ts';
 
 const files = [
@@ -147,54 +148,242 @@ test('offers a place for the label next to the name of a file', () => {
   assert.equal(label.previousElementSibling?.localName, 'h3');
 });
 
+/** The open Diff settings menu with the "Ignored files" setting in it. */
+function openSettings(mode: Mode = 'hide') {
+  const { document, page } = open();
+  const selected: Mode[] = [];
+  const select = (chosen: Mode) => void selected.push(chosen);
+  const menu = openModernSettings(document);
+  page.syncSettings(mode, select);
+
+  const trigger = menu.querySelector('[data-pr-ignore="trigger"]') as HTMLElement;
+  const submenu = () => menu.querySelector<HTMLElement>('[data-pr-ignore="submenu"]');
+  const options = () => [...menu.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]')];
+  const press = (key: string, target: Element | null = document.activeElement) => {
+    const { KeyboardEvent } = document.defaultView as Window & typeof globalThis;
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    target?.dispatchEvent(event);
+    return event;
+  };
+  // What reaches GitHub's own handlers, which listen on the menu and on the document.
+  const escapes: EventTarget[] = [];
+  const reachedMenu: string[] = [];
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && event.target) escapes.push(event.target);
+  });
+  menu.addEventListener('keydown', (event) => void reachedMenu.push(event.key));
+
+  return {
+    document,
+    page,
+    menu,
+    trigger,
+    submenu,
+    options,
+    press,
+    selected,
+    select,
+    escapes,
+    reachedMenu,
+  };
+}
+
+const text = (element: Element | null | undefined, part: 'Item.Label' | 'Description') =>
+  element?.querySelector(`[data-component="ActionList.${part}"]`)?.textContent;
+
 test('adds the "Ignored files" setting to the open Diff settings menu', () => {
   const { document, page } = open();
-  const selected: string[] = [];
-  page.syncSettings('hide', (mode) => selected.push(mode));
+  page.syncSettings('hide', () => {});
   assert.equal(document.querySelector('[data-pr-ignore]'), null);
 
   const menu = openModernSettings(document);
-  page.syncSettings('hide', (mode) => selected.push(mode));
-  page.syncSettings('hide', (mode) => selected.push(mode));
+  page.syncSettings('hide', () => {});
+  page.syncSettings('hide', () => {});
 
   const groups = menu.querySelectorAll('[data-pr-ignore="settings"]');
   assert.equal(groups.length, 1);
   const group = groups[0] as Element;
   assert.equal(group.previousElementSibling?.getAttribute('data-component'), 'ActionList.Divider');
-  assert.equal(
-    group.querySelector('[data-component="GroupHeadingWrap"]')?.textContent,
-    'Ignored files',
-  );
+  assert.equal(group.className, 'prc-ActionList-Group-lMIPQ');
   assert.equal(group.querySelector('ul')?.getAttribute('aria-label'), 'Ignored files');
+});
 
-  const items = [...group.querySelectorAll('li[role="menuitemradio"]')];
+test('the setting is an item like "Whitespace changes" that names the current choice', () => {
+  const { page, menu, trigger, submenu, select } = openSettings();
+
+  assert.equal(trigger.getAttribute('role'), 'menuitem');
+  assert.equal(trigger.getAttribute('aria-haspopup'), 'true');
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(text(trigger, 'Item.Label'), 'Ignored files');
+  assert.equal(text(trigger, 'Description'), 'Always hide');
+  assert.ok(trigger.querySelector('.octicon-chevron-right'), 'has the arrow of a submenu');
+  assert.equal(submenu(), null, 'the options stay out of the menu until asked for');
+
+  // Looks like GitHub's own item, but is not mistaken for it.
+  const sample = menu.querySelector('[data-telemetry-action$="open_whitespace_menu"]') as Element;
+  assert.equal(trigger.className, sample.className);
+  assert.equal(trigger.hasAttribute('data-telemetry-action'), false);
+  assert.equal(trigger.hasAttribute('aria-keyshortcuts'), false);
+  assert.equal(text(sample, 'Item.Label'), 'Whitespace changes', 'the sample is left alone');
+  for (const element of menu.querySelectorAll('[data-pr-ignore] [id]')) {
+    assert.match(element.id, /^pr-ignore-/, 'ids stay unique');
+  }
+  const label = trigger.querySelector('[data-component="ActionList.Item.Label"]') as Element;
+  assert.equal(trigger.getAttribute('aria-labelledby'), label.id);
+
+  page.syncSettings('show-once', select);
+  assert.equal(text(trigger, 'Description'), 'Show for this diff only');
+});
+
+test('opens a submenu with the options, described like those of "Whitespace changes"', () => {
+  const { document, menu, trigger, submenu, options } = openSettings('show');
+
+  trigger.click();
+  assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+  const list = submenu()?.querySelector('ul[role="menu"]');
+  assert.equal(list?.getAttribute('aria-label'), 'Ignored files');
+  assert.equal(list?.className, menu.className);
+  assert.equal(submenu()?.closest('ul[role="menu"]'), menu, 'inside the menu, so not outside it');
+
   assert.deepEqual(
-    items.map((item) => [item.textContent?.trim(), item.getAttribute('aria-checked')]),
+    options().map((option) => [
+      option.getAttribute('role'),
+      text(option, 'Item.Label'),
+      text(option, 'Description'),
+      option.getAttribute('aria-checked'),
+    ]),
+    [
+      ['menuitemradio', 'Always hide', 'Hide in all pull requests.', 'false'],
+      ['menuitemradio', 'Always show', 'Show in all pull requests.', 'true'],
+      ['menuitemradio', 'Show for this diff only', 'Other diffs stay unchanged.', 'false'],
+    ],
+  );
+  for (const option of options()) {
+    assert.equal(option.className, trigger.className);
+    assert.equal(option.querySelector('.octicon-chevron-right'), null);
+    assert.equal(option.hasAttribute('aria-haspopup'), false);
+  }
+  assert.equal(document.activeElement, options()[0], 'focus moves into the submenu');
+  assert.match(submenu()?.style.top ?? '', /^\d+px$/);
+
+  // A second click closes it again.
+  trigger.click();
+  assert.equal(submenu(), null);
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+});
+
+test('choosing an option selects it and closes the whole menu', () => {
+  const { page, menu, trigger, submenu, options, selected, select, escapes } = openSettings();
+
+  trigger.click();
+  options()[2]?.click();
+  assert.deepEqual(selected, ['show-once']);
+  assert.equal(submenu(), null);
+  assert.deepEqual(escapes, [menu], 'GitHub is told to close its menu');
+
+  // The menu shows the new choice when it is still there, or opened again.
+  page.syncSettings('show-once', select);
+  trigger.click();
+  assert.deepEqual(
+    options().map((option) => option.getAttribute('aria-checked')),
+    ['false', 'false', 'true'],
+  );
+  page.syncSettings('show', select);
+  assert.deepEqual(
+    options().map((option) => option.getAttribute('aria-checked')),
+    ['false', 'true', 'false'],
+  );
+});
+
+test('the submenu works with the keyboard, without GitHub acting on the keys as well', () => {
+  const { document, trigger, submenu, options, press, selected, escapes, reachedMenu } =
+    openSettings();
+  const focused = () => options().indexOf(document.activeElement as HTMLElement);
+
+  for (const key of ['Enter', ' ', 'ArrowRight']) {
+    trigger.focus();
+    const event = press(key);
+    assert.ok(submenu(), `${key} opens the submenu`);
+    assert.equal(event.defaultPrevented, true);
+    assert.equal(focused(), 0);
+    press('ArrowLeft');
+    assert.equal(submenu(), null, 'the left arrow closes it');
+    assert.equal(document.activeElement, trigger);
+  }
+
+  trigger.focus();
+  press('Enter');
+  press('ArrowDown');
+  assert.equal(focused(), 1);
+  press('ArrowDown');
+  press('ArrowDown');
+  assert.equal(focused(), 0, 'wraps around');
+  press('ArrowUp');
+  assert.equal(focused(), 2);
+  press('Home');
+  assert.equal(focused(), 0);
+  press('End');
+  assert.equal(focused(), 2);
+  press('a');
+
+  const closing = press('Escape');
+  assert.equal(submenu(), null, 'Escape closes the submenu');
+  assert.equal(document.activeElement, trigger);
+  assert.equal(closing.defaultPrevented, true);
+  assert.deepEqual(escapes, [], 'but not the menu');
+  assert.deepEqual(reachedMenu, [], 'no key went on to the menu');
+
+  press('ArrowRight');
+  press('ArrowDown');
+  press('Enter');
+  assert.deepEqual(selected, ['show']);
+  assert.equal(submenu(), null);
+
+  // Tab is left to GitHub, which closes the menu.
+  trigger.focus();
+  press('Enter');
+  reachedMenu.length = 0;
+  press('Tab');
+  assert.deepEqual(reachedMenu, ['Tab']);
+});
+
+test('leaves the submenu of "Whitespace changes" alone', () => {
+  const { document, page, menu, trigger } = openSettings();
+  const whitespace = openWhitespaceSubmenu(document);
+  page.syncSettings('hide', () => {});
+
+  assert.equal(whitespace.querySelector('[data-pr-ignore]'), null);
+  assert.equal(menu.querySelectorAll('[data-pr-ignore="settings"]').length, 1);
+
+  // Nor does our own submenu get the setting a second time.
+  trigger.click();
+  page.syncSettings('hide', () => {});
+  assert.equal(document.querySelectorAll('[data-pr-ignore="settings"]').length, 1);
+  assert.equal(document.querySelectorAll('[data-pr-ignore="trigger"]').length, 1);
+});
+
+test('builds the setting from whatever item there is when GitHub has no submenu', () => {
+  const { document, page } = open();
+  const menu = openModernSettings(document);
+  menu
+    .querySelector('[data-telemetry-action$="open_whitespace_menu"]')
+    ?.closest('li[role="none"]')
+    ?.remove();
+  const selected: Mode[] = [];
+  page.syncSettings('hide', (mode) => void selected.push(mode));
+
+  const trigger = menu.querySelector('[data-pr-ignore="trigger"]') as HTMLElement;
+  assert.equal(text(trigger, 'Item.Label'), 'Ignored files');
+  trigger.click();
+  const options = [...menu.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]')];
+  assert.deepEqual(
+    options.map((option) => [text(option, 'Item.Label'), option.getAttribute('aria-checked')]),
     [
       ['Always hide', 'true'],
       ['Always show', 'false'],
       ['Show for this diff only', 'false'],
     ],
   );
-  // Looks like GitHub's own items, but is not mistaken for them.
-  for (const item of items) {
-    assert.equal(item.className, 'prc-ActionList-ActionListItem-So4vC');
-    assert.equal(item.hasAttribute('data-telemetry-action'), false);
-    assert.equal(item.hasAttribute('aria-keyshortcuts'), false);
-  }
-  assert.equal(group.querySelectorAll('[id]').length, 0);
-
-  let escaped = 0;
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') escaped++;
-  });
-  (items[2] as HTMLElement).click();
-  assert.deepEqual(selected, ['show-once']);
-  assert.equal(escaped, 1);
-
-  page.syncSettings('show-once', () => {});
-  assert.deepEqual(
-    items.map((item) => item.getAttribute('aria-checked')),
-    ['false', 'false', 'true'],
-  );
+  options[1]?.click();
+  assert.deepEqual(selected, ['show']);
 });

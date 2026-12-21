@@ -91,38 +91,75 @@ export class FilesChanged {
     }
   }
 
-  /** Opens the Diff settings menu, unless it is open. */
-  async openSettings() {
-    const button =
-      this.kind === 'new'
-        ? this.page.locator('button[data-telemetry-action="pull_requests.diff_settings.open_menu"]')
-        : this.page.locator('summary:has(svg[aria-label="Diff settings"]):visible');
+  /** The button that opens the Diff settings menu. */
+  settingsButton(): Locator {
+    return this.kind === 'new'
+      ? this.page.locator('button[data-telemetry-action="pull_requests.diff_settings.open_menu"]')
+      : this.page.locator('summary:has(svg[aria-label="Diff settings"]):visible');
+  }
+
+  /**
+   * On the new page, the item of the Diff settings menu that stands for the "Ignored files"
+   * setting and opens the submenu with its options, like GitHub's "Whitespace changes".
+   */
+  get setting(): Locator {
+    return this.page.locator('[data-pr-ignore="trigger"]');
+  }
+
+  /** On the new page, the submenu with the options of the "Ignored files" setting. */
+  get submenu(): Locator {
+    return this.page.locator('[data-pr-ignore="submenu"]');
+  }
+
+  /** Opens the Diff settings menu, unless it is open. On the new page, stops short of the options. */
+  async openMenu() {
+    const inMenu = this.kind === 'new' ? this.setting : this.options().first();
     // The toolbar can still move while the page settles, so a click may miss the button.
     await expect(async () => {
-      if (!(await this.options().first().isVisible())) await button.click();
-      await expect(this.options()).toHaveCount(3, { timeout: 2_000 });
+      if (!(await inMenu.isVisible())) await this.settingsButton().click();
+      await expect(inMenu).toBeVisible({ timeout: 2_000 });
     }).toPass();
+  }
+
+  /** Opens the Diff settings menu as far as the options of "Ignored files", unless they are open. */
+  async openSettings() {
+    await this.openMenu();
+    if (this.kind === 'new' && !(await this.submenu.isVisible())) await this.setting.click();
+    await expect(this.options()).toHaveCount(3);
   }
 
   /** Closes the Diff settings menu, unless it is closed. */
   async closeSettings() {
-    if (!(await this.options().first().isVisible())) return;
-    if (this.kind === 'new') await this.page.keyboard.press('Escape');
-    else await this.page.locator('summary:has(svg[aria-label="Diff settings"]):visible').click();
+    if (this.kind === 'new') {
+      // Escape closes one level at a time: the submenu first, then the menu.
+      for (const level of [this.submenu, this.setting]) {
+        if (await level.isVisible()) await this.page.keyboard.press('Escape');
+        await expect(level).toBeHidden();
+      }
+    } else if (await this.options().first().isVisible()) {
+      await this.settingsButton().click();
+    }
     await expect(this.options()).toHaveCount(0);
   }
 
-  /** The options of the "Ignored files" setting; the Diff settings menu has to be open. */
+  /** The options of the "Ignored files" setting; they have to be open. */
   options(): Locator {
     return this.kind === 'new'
-      ? this.page.getByRole('group', { name: 'Ignored files' }).getByRole('menuitemradio')
+      ? this.submenu.getByRole('menuitemradio')
       : this.page.locator('[data-pr-ignore="settings"]:visible label');
   }
 
-  /** The selected option of the "Ignored files" setting. */
+  /** The names of the options, without the descriptions the new page gives them. */
+  optionNames(): Locator {
+    return this.kind === 'new'
+      ? this.options().locator('[data-component="ActionList.Item.Label"]')
+      : this.options();
+  }
+
+  /** The name of the selected option of the "Ignored files" setting. */
   selectedOption(): Locator {
     return this.kind === 'new'
-      ? this.page.getByRole('group', { name: 'Ignored files' }).locator('[aria-checked="true"]')
+      ? this.submenu.locator('[aria-checked="true"] [data-component="ActionList.Item.Label"]')
       : this.page.locator('[data-pr-ignore="settings"]:visible label:has(input:checked)');
   }
 
@@ -132,5 +169,6 @@ export class FilesChanged {
     await this.options().filter({ hasText: mode }).click();
     // Choosing closes the menu, like GitHub's own settings do.
     await expect(this.options()).toHaveCount(0);
+    if (this.kind === 'new') await expect(this.setting).toBeHidden();
   }
 }
