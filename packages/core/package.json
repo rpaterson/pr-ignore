@@ -1,0 +1,17 @@
+{
+  "name": "@pr-ignore/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Decides which changed files a .prignore configuration exempts from review",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ignore": "^7.0.18"
+  }
+}
