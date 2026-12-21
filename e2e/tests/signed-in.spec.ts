@@ -30,7 +30,9 @@ test.describe('new page, signed in', () => {
     await files.openMenu();
     const whitespace = page.getByRole('menuitem', { name: /Whitespace changes/ });
     await whitespace.click();
-    const theirs = page.locator('[data-component="ActionMenu.Overlay"]').last();
+    const overlays = page.locator('[data-component="ActionMenu.Overlay"]');
+    await expect(overlays).toHaveCount(2);
+    const theirs = overlays.last();
     await expect(theirs.getByRole('menuitemradio')).toHaveCount(3);
     const look = await box(theirs);
     const gap = await below(theirs, whitespace);
@@ -40,7 +42,7 @@ test.describe('new page, signed in', () => {
     // GitHub's submenu is left alone.
     await expect(theirs.locator('[data-pr-ignore]')).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await expect(theirs.getByRole('menuitemradio')).toHaveCount(0);
+    await expect(overlays).toHaveCount(1);
 
     // The item names the setting and the current choice, and does not show the options.
     await expect(files.setting).toHaveAccessibleName('Ignored files');
