@@ -1,5 +1,6 @@
 import type { getOctokit } from '@actions/github';
 import type { ChangedFile, PrIgnoreSource } from '@pr-ignore/core';
+import type { WorkflowRun, WorkflowRunsApi } from './recheck.ts';
 import type { Review } from './reviews.ts';
 
 export type Octokit = ReturnType<typeof getOctokit>;
@@ -115,6 +116,65 @@ export function createGitHubApi(octokit: Octokit): GitHubApi {
         // GitHub answers 404 for accounts that are not collaborators, such as most bots.
         if (isHttpError(error, 404)) return false;
         throw error;
+      }
+    },
+  };
+}
+
+/** The runs of the workflow that run `runId` belongs to, which is the one this job is part of. */
+export function createWorkflowRunsApi(
+  octokit: Octokit,
+  { owner, repo }: { owner: string; repo: string },
+  runId: number,
+): WorkflowRunsApi {
+  const { rest } = octokit;
+  let workflow: Promise<number> | undefined;
+
+  const toRun = (run: {
+    id: number;
+    event: string;
+    status: string | null;
+    html_url: string;
+  }): WorkflowRun => ({
+    id: run.id,
+    event: run.event,
+    completed: run.status === 'completed',
+    url: run.html_url,
+  });
+
+  return {
+    async listRuns(headSha) {
+      workflow ??= rest.actions
+        .getWorkflowRun({ owner, repo, run_id: runId })
+        .then(({ data }) => data.workflow_id);
+      const { data } = await rest.actions.listWorkflowRuns({
+        owner,
+        repo,
+        workflow_id: await workflow,
+        head_sha: headSha,
+        ...PAGE,
+      });
+      return data.workflow_runs
+        .toSorted((one, other) => other.run_number - one.run_number)
+        .map(toRun);
+    },
+
+    async getRun(id) {
+      const { data } = await rest.actions.getWorkflowRun({ owner, repo, run_id: id });
+      return toRun(data);
+    },
+
+    async rerun(run) {
+      try {
+        await rest.actions.reRunWorkflow({ owner, repo, run_id: run.id });
+      } catch (error) {
+        if (!isHttpError(error, 403)) throw error;
+        throw new Error(
+          'GitHub did not let PR Ignore run its check again. Give the workflow the ' +
+            '"actions: write" permission. GitHub never grants it for pull requests from ' +
+            `forks: run the check again by hand at ${run.url}`,
+          { cause: error },
+        );
       }
     },
   };

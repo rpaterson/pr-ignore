@@ -1,7 +1,13 @@
 import * as core from '@actions/core';
 import { context, getOctokit } from '@actions/github';
 import { type CheckResult, checkPullRequest } from './check.ts';
-import { createGitHubApi, type PullRequestRef } from './github.ts';
+import {
+  createGitHubApi,
+  createWorkflowRunsApi,
+  type Octokit,
+  type PullRequestRef,
+} from './github.ts';
+import { changesApproval, recheck } from './recheck.ts';
 
 /** How many file names to print before summarising the rest. */
 const MAX_LISTED_FILES = 50;
@@ -9,6 +15,11 @@ const MAX_LISTED_FILES = 50;
 async function run(): Promise<void> {
   const pr = pullRequestFromEvent();
   const octokit = getOctokit(core.getInput('github-token', { required: true }));
+
+  if (context.eventName === 'pull_request_review') {
+    await runAgainAfterReview(octokit);
+    return;
+  }
 
   const result = await checkPullRequest(createGitHubApi(octokit), pr);
   await report(result);
@@ -19,6 +30,31 @@ async function run(): Promise<void> {
 
   if (result.passed) core.info(result.message);
   else core.setFailed(result.message);
+}
+
+/**
+ * A review does not get a result of its own: the check that the pull request already has is
+ * run again, and sees the review. See recheck.ts for the reason.
+ */
+async function runAgainAfterReview(octokit: Octokit): Promise<void> {
+  const { action, review, pull_request: pullRequest } = context.payload;
+  if (!changesApproval(action, review?.state)) {
+    core.info(
+      'This review does not change whether the pull request is approved, so the result of the PR Ignore check stands.',
+    );
+    return;
+  }
+
+  const headSha: unknown = pullRequest?.head?.sha;
+  if (typeof headSha !== 'string') {
+    throw new Error('The pull_request_review event does not name the commit that was reviewed.');
+  }
+
+  const run = await recheck(createWorkflowRunsApi(octokit, context.repo, context.runId), headSha);
+  const message = `Running the PR Ignore check of commit ${headSha.slice(0, 7)} again, so that it takes the review into account.`;
+  core.info(`${message} ${run.url}`);
+  core.summary.addHeading('PR Ignore', 3).addRaw(`${message}\n\n`).addLink('Check run', run.url);
+  await writeSummary();
 }
 
 function pullRequestFromEvent(): PullRequestRef {

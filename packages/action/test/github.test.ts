@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { getOctokit } from '@actions/github';
-import { createGitHubApi } from '../src/github.ts';
+import { createGitHubApi, createWorkflowRunsApi } from '../src/github.ts';
 
 const PR = { owner: 'octo', repo: 'repo', number: 7 };
 const API = 'https://api.github.com';
@@ -22,7 +22,13 @@ function apiWith(routes: Record<string, Route>) {
     const { status = 200, body, headers = {} } = route(url);
     return Response.json(body, { status, headers });
   };
-  return { api: createGitHubApi(getOctokit('token', { request: { fetch } })), requests };
+  const octokit = getOctokit('token', { request: { fetch } });
+  return {
+    api: createGitHubApi(octokit),
+    // Run 900 is the one the job is part of.
+    runs: createWorkflowRunsApi(octokit, PR, 900),
+    requests,
+  };
 }
 
 const base64 = (text: string) => Buffer.from(text).toString('base64');
@@ -154,5 +160,114 @@ describe('createGitHubApi', () => {
       });
       await assert.rejects(api.hasWriteAccess(PR, 'someone'), /Resource not accessible/);
     });
+  });
+});
+
+describe('createWorkflowRunsApi', () => {
+  const run = (id: number, extra: object = {}) => ({
+    id,
+    run_number: id,
+    event: 'pull_request',
+    status: 'completed',
+    html_url: `https://github.com/octo/repo/actions/runs/${id}`,
+    ...extra,
+  });
+
+  it('lists the runs of its own workflow for a commit, newest first', async () => {
+    const { runs, requests } = apiWith({
+      'GET /repos/octo/repo/actions/runs/900': () => ({ body: { workflow_id: 42 } }),
+      'GET /repos/octo/repo/actions/workflows/42/runs': () => ({
+        body: {
+          workflow_runs: [
+            run(5),
+            run(900, { event: 'pull_request_review', status: 'in_progress' }),
+            run(8),
+          ],
+        },
+      }),
+    });
+
+    assert.deepEqual(await runs.listRuns('c0ffee'), [
+      {
+        id: 900,
+        event: 'pull_request_review',
+        completed: false,
+        url: 'https://github.com/octo/repo/actions/runs/900',
+      },
+      {
+        id: 8,
+        event: 'pull_request',
+        completed: true,
+        url: 'https://github.com/octo/repo/actions/runs/8',
+      },
+      {
+        id: 5,
+        event: 'pull_request',
+        completed: true,
+        url: 'https://github.com/octo/repo/actions/runs/5',
+      },
+    ]);
+    assert.ok(
+      requests.includes(
+        'GET /repos/octo/repo/actions/workflows/42/runs?head_sha=c0ffee&per_page=100',
+      ),
+    );
+
+    await runs.listRuns('c0ffee');
+    assert.equal(
+      requests.filter((request) => request === 'GET /repos/octo/repo/actions/runs/900').length,
+      1,
+      'looks up its workflow once',
+    );
+  });
+
+  it('reads one run', async () => {
+    const { runs } = apiWith({
+      'GET /repos/octo/repo/actions/runs/8': () => ({ body: run(8, { status: 'queued' }) }),
+    });
+    assert.deepEqual(await runs.getRun(8), {
+      id: 8,
+      event: 'pull_request',
+      completed: false,
+      url: 'https://github.com/octo/repo/actions/runs/8',
+    });
+  });
+
+  const target = {
+    id: 8,
+    event: 'pull_request',
+    completed: true,
+    url: 'https://github.com/octo/repo/actions/runs/8',
+  };
+
+  it('runs a run again', async () => {
+    const { runs, requests } = apiWith({
+      'POST /repos/octo/repo/actions/runs/8/rerun': () => ({ status: 201, body: {} }),
+    });
+    await runs.rerun(target);
+    assert.deepEqual(requests, ['POST /repos/octo/repo/actions/runs/8/rerun']);
+  });
+
+  it('explains what to do when the token may not run it again', async () => {
+    const { runs } = apiWith({
+      'POST /repos/octo/repo/actions/runs/8/rerun': () => ({
+        status: 403,
+        body: { message: 'Resource not accessible by integration' },
+      }),
+    });
+    await assert.rejects(
+      runs.rerun(target),
+      /"actions: write" permission.*by hand at https:\/\/github\.com\/octo\/repo\/actions\/runs\/8/,
+    );
+  });
+
+  it('passes other errors on', async () => {
+    const { runs } = apiWith({
+      'POST /repos/octo/repo/actions/runs/8/rerun': () => ({
+        status: 422,
+        body: { message: 'This workflow run cannot be retried' },
+      }),
+    });
+    await assert.rejects(runs.rerun(target), /cannot be retried/);
   });
 });
