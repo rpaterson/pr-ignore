@@ -1,0 +1,23 @@
+name: PR Ignore
+description: Passes when a pull request is approved, or when every file it changes matches the .prignore files in its target branch.
+author: rpaterson
+branding:
+  icon: eye-off
+  color: gray-dark
+
+inputs:
+  github-token:
+    description: Token used to read the pull request, its reviews and the .prignore files. Needs read access to contents and pull requests.
+    default: ${{ github.token }}
+
+outputs:
+  ignored:
+    description: '"true" when every changed file matches .prignore, so no review is required.'
+  approved:
+    description: '"true" when the pull request has files that need review and it is approved. Always "false" when "ignored" is "true".'
+  files-needing-review:
+    description: JSON array of the changed files that do not match .prignore.
+
+runs:
+  using: node24
+  main: dist/index.js
