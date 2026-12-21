@@ -1,0 +1,27 @@
+# PR Ignore, applied to its own repository.
+name: PR Ignore
+
+on:
+  pull_request:
+    # "edited" covers a change of the target branch, whose .prignore files apply.
+    types: [opened, reopened, synchronize, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  # Lets a review run the check again.
+  actions: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-ignore:
+    # After a review, the job runs the check of the pull_request event again instead of
+    # checking by itself. It then goes by another name, so that a commit only ever has one
+    # check called "PR Ignore".
+    name: ${{ github.event_name == 'pull_request_review' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
