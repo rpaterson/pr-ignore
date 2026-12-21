@@ -27,6 +27,18 @@ export class FilesChanged {
     await expect(this.page.locator('html[data-pr-ignore-hidden]')).toBeAttached();
     const marker = this.kind === 'new' ? '[data-testid="progressive-diffs-list"]' : '#files';
     await expect(this.page.locator(marker), `GitHub served the ${this.kind} page`).toBeAttached();
+    await this.dismissCallouts();
+  }
+
+  /**
+   * GitHub announces new features to a user in callouts that cover part of the page until
+   * they are dismissed. Dismissing one is remembered for the user.
+   */
+  async dismissCallouts() {
+    const dismiss = this.page
+      .locator('[data-component="Popover"]')
+      .getByRole('button', { name: 'Dismiss' });
+    if (await dismiss.isVisible()) await dismiss.click();
   }
 
   /** The diff of a file. */
@@ -81,15 +93,15 @@ export class FilesChanged {
 
   /** Opens the Diff settings menu, unless it is open. */
   async openSettings() {
-    if (await this.options().first().isVisible()) return;
-    if (this.kind === 'new') {
-      await this.page
-        .locator('button[data-telemetry-action="pull_requests.diff_settings.open_menu"]')
-        .click();
-    } else {
-      await this.page.locator('summary:has(svg[aria-label="Diff settings"]):visible').click();
-    }
-    await expect(this.options()).toHaveCount(3);
+    const button =
+      this.kind === 'new'
+        ? this.page.locator('button[data-telemetry-action="pull_requests.diff_settings.open_menu"]')
+        : this.page.locator('summary:has(svg[aria-label="Diff settings"]):visible');
+    // The toolbar can still move while the page settles, so a click may miss the button.
+    await expect(async () => {
+      if (!(await this.options().first().isVisible())) await button.click();
+      await expect(this.options()).toHaveCount(3, { timeout: 2_000 });
+    }).toPass();
   }
 
   /** Closes the Diff settings menu, unless it is closed. */

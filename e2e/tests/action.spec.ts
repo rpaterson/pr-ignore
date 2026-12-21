@@ -1,6 +1,7 @@
 /**
  * The bundled Action, run the way GitHub runs it, against live pull requests. It needs a
- * token for the GitHub API in GITHUB_TOKEN; any token will do, as the repository is public.
+ * token for the GitHub API in GITHUB_TOKEN. Any token will do for most of it, as the
+ * repository is public.
  */
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -91,6 +92,12 @@ test.describe('the Action', () => {
 
   test('passes for a pull request that needs review and has been approved', async () => {
     const { exitCode, log, outputs } = await run(APPROVED.number);
+    // The token of a workflow may only ask who has write access in its own repository. This
+    // case is covered there: the fixture repository runs the Action on its pull requests.
+    test.skip(
+      log.includes('Resource not accessible by integration'),
+      'This token may not read who has write access to the fixture repository.',
+    );
     expect(log).toContain('Approved by pr-ignore-fixtures');
     expect(exitCode).toBe(0);
     expect(outputs.ignored).toBe('false');
