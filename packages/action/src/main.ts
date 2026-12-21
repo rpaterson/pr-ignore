@@ -53,7 +53,14 @@ async function report(result: CheckResult): Promise<void> {
       .addHeading('Files that need review', 4)
       .addList(more > 0 ? [...listed, `… and ${more} more`] : listed);
   }
-  await core.summary.write();
+  try {
+    await core.summary.write();
+  } catch (error) {
+    // The summary is a convenience; the result must not depend on it.
+    core.warning(
+      `Could not write the job summary: ${error instanceof Error ? error.message : error}`,
+    );
+  }
 }
 
 run().catch((error: unknown) => {

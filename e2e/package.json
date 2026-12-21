@@ -1,0 +1,15 @@
+{
+  "name": "@pr-ignore/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "End-to-end tests of PR Ignore against github.com",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

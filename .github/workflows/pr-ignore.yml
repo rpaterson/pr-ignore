@@ -1,0 +1,22 @@
+# PR Ignore, applied to its own repository.
+name: PR Ignore
+
+on:
+  pull_request:
+    # "edited" covers a change of the target branch, whose .prignore files apply.
+    types: [opened, reopened, synchronize, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-ignore:
+    name: PR Ignore
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./

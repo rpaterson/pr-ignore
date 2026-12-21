@@ -1,0 +1,21 @@
+{
+  "name": "@pr-ignore/extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser extension that hides files matched by .prignore from GitHub pull request diffs",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pr-ignore/core": "*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/jsdom": "^30.0.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0"
+  }
+}

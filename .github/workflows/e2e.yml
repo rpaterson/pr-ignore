@@ -1,0 +1,48 @@
+name: End-to-end tests
+
+on:
+  push:
+  pull_request:
+  schedule:
+    # GitHub changes its pages without notice: check every Monday that PR Ignore still works.
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The service user signs in with one-time passwords, which GitHub accepts only once: runs
+# must not sign in at the same time.
+concurrency:
+  group: e2e-service-user
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Extension and Action against github.com
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npm test --workspace e2e
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          E2E_GITHUB_USERNAME: ${{ vars.E2E_GITHUB_USERNAME }}
+          E2E_GITHUB_PASSWORD: ${{ secrets.E2E_GITHUB_PASSWORD }}
+          E2E_GITHUB_TOTP_SECRET: ${{ secrets.E2E_GITHUB_TOTP_SECRET }}
+          # Pull requests from forks get no secrets and skip the signed-in tests. Everywhere
+          # else, missing credentials are a failure.
+          E2E_REQUIRE_SIGN_IN: ${{ github.event_name != 'pull_request' }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/screenshots
+          retention-days: 14

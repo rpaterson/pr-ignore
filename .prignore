@@ -1,0 +1,5 @@
+# Files in pull requests to this repository that do not need review.
+
+# The bundled Action, generated from packages/action by "npm run build". CI fails if it does
+# not match its source, which is reviewed.
+/dist/

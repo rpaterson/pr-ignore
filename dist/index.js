@@ -21326,6 +21326,9 @@ function setFailed(message) {
 function error(message, properties = {}) {
   issueCommand("error", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
+function warning(message, properties = {}) {
+  issueCommand("warning", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
 function info(message) {
   process.stdout.write(message + os4.EOL);
 }
@@ -25823,7 +25826,13 @@ ${applied}
   if (listed.length > 0) {
     summary.addHeading("Files that need review", 4).addList(more > 0 ? [...listed, `\u2026 and ${more} more`] : listed);
   }
-  await summary.write();
+  try {
+    await summary.write();
+  } catch (error2) {
+    warning(
+      `Could not write the job summary: ${error2 instanceof Error ? error2.message : error2}`
+    );
+  }
 }
 run().catch((error2) => {
   setFailed(error2 instanceof Error ? error2.message : String(error2));
