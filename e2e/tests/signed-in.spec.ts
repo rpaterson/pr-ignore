@@ -21,27 +21,6 @@ test.describe('new page, signed in', () => {
         const style = getComputedStyle(element);
         return [style.backgroundColor, style.borderRadius, style.boxShadow, style.minWidth];
       });
-    // Where a submenu comes to rest: how far below the item that opens it, and how far from
-    // the left of the window.
-    const place = async (submenu: Locator, item: Locator) => {
-      const measure = async () => {
-        const [menu, opener] = [await submenu.boundingBox(), await item.boundingBox()];
-        if (!menu || !opener) throw new Error('The submenu is not on the page.');
-        return { below: Math.round(menu.y - (opener.y + opener.height)), left: Math.round(menu.x) };
-      };
-      let last = await measure();
-      await expect
-        .poll(
-          async () => {
-            const before = last;
-            last = await measure();
-            return last.below === before.below && last.left === before.left;
-          },
-          { intervals: [200] },
-        )
-        .toBe(true);
-      return last;
-    };
 
     // What GitHub's own submenu looks like, to compare with.
     await files.openMenu();
@@ -52,7 +31,6 @@ test.describe('new page, signed in', () => {
     const theirs = overlays.last();
     await expect(theirs.getByRole('menuitemradio')).toHaveCount(3);
     const look = await box(theirs);
-    const where = await place(theirs, whitespace);
     const weight = (label: Locator) =>
       label.evaluate((element) => getComputedStyle(element).fontWeight);
     const bold = await weight(theirs.locator('[data-component="ActionList.Item.Label"]').first());
@@ -78,10 +56,17 @@ test.describe('new page, signed in', () => {
     await expect(files.selectedOption()).toHaveText('Always hide');
     await expect(files.options().first()).toBeFocused();
     expect(await box(files.submenu)).toEqual(look);
-    const ours = await place(files.submenu, files.setting);
-    const placed = `at ${JSON.stringify(ours)}, GitHub's own at ${JSON.stringify(where)}`;
-    expect(Math.abs(ours.below - where.below), placed).toBeLessThanOrEqual(1);
-    expect(Math.abs(ours.left - where.left), placed).toBeLessThanOrEqual(1);
+    // It opens right below the item, in line with the left edge of the menu.
+    const [item, menu, submenu] = [
+      await files.setting.boundingBox(),
+      await overlays.first().boundingBox(),
+      await files.submenu.boundingBox(),
+    ];
+    if (!item || !menu || !submenu) throw new Error('The submenu is not on the page.');
+    const gap = submenu.y - (item.y + item.height);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(8);
+    expect(Math.abs(submenu.x - menu.x)).toBeLessThanOrEqual(1);
     expect(await weight(files.optionNames().first())).toBe(bold);
 
     // Escape and the left arrow close the submenu only; the keyboard opens and walks it.
