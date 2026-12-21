@@ -21,7 +21,12 @@ async function screenshot(
   await mkdir(DIRECTORY, { recursive: true });
   // Leave tooltips and hover styles behind.
   await page.mouse.move(0, 0);
-  await page.screenshot({ path: `${DIRECTORY}${name}.png`, ...(clip ? { clip } : {}) });
+  // Menus fade in: take the picture of how they end up.
+  await page.screenshot({
+    path: `${DIRECTORY}${name}.png`,
+    animations: 'disabled',
+    ...(clip ? { clip } : {}),
+  });
 }
 
 /** The same pictures of either page. */

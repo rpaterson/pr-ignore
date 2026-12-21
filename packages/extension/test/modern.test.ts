@@ -157,21 +157,22 @@ function openSettings(mode: Mode = 'hide') {
   page.syncSettings(mode, select);
 
   const trigger = menu.querySelector('[data-pr-ignore="trigger"]') as HTMLElement;
-  const submenu = () => menu.querySelector<HTMLElement>('[data-pr-ignore="submenu"]');
-  const options = () => [...menu.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]')];
+  // GitHub's handlers listen on the box around the menu, and on the document.
+  const box = menu.parentElement as HTMLElement;
+  const submenu = () => box.querySelector<HTMLElement>('[data-pr-ignore="submenu"]');
+  const options = () => [...box.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]')];
   const press = (key: string, target: Element | null = document.activeElement) => {
     const { KeyboardEvent } = document.defaultView as Window & typeof globalThis;
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
     target?.dispatchEvent(event);
     return event;
   };
-  // What reaches GitHub's own handlers, which listen on the menu and on the document.
   const escapes: EventTarget[] = [];
   const reachedMenu: string[] = [];
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && event.target) escapes.push(event.target);
   });
-  menu.addEventListener('keydown', (event) => void reachedMenu.push(event.key));
+  box.addEventListener('keydown', (event) => void reachedMenu.push(event.key));
 
   return {
     document,
@@ -243,7 +244,12 @@ test('opens a submenu with the options, described like those of "Whitespace chan
   const list = submenu()?.querySelector('ul[role="menu"]');
   assert.equal(list?.getAttribute('aria-label'), 'Ignored files');
   assert.equal(list?.className, menu.className);
-  assert.equal(submenu()?.closest('ul[role="menu"]'), menu, 'inside the menu, so not outside it');
+  assert.equal(
+    submenu()?.closest('[data-component="ActionMenu.Overlay"]'),
+    menu.closest('[data-component="ActionMenu.Overlay"]'),
+    'inside the box of the menu, so a click on it is not a click outside the menu',
+  );
+  assert.equal(submenu()?.closest('ul'), null, 'but not inside its list of items');
 
   assert.deepEqual(
     options().map((option) => [
@@ -375,7 +381,7 @@ test('builds the setting from whatever item there is when GitHub has no submenu'
   const trigger = menu.querySelector('[data-pr-ignore="trigger"]') as HTMLElement;
   assert.equal(text(trigger, 'Item.Label'), 'Ignored files');
   trigger.click();
-  const options = [...menu.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]')];
+  const options = [...document.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]')];
   assert.deepEqual(
     options.map((option) => [text(option, 'Item.Label'), option.getAttribute('aria-checked')]),
     [
@@ -386,4 +392,18 @@ test('builds the setting from whatever item there is when GitHub has no submenu'
   );
   options[1]?.click();
   assert.deepEqual(selected, ['show']);
+});
+
+test('lets go of a submenu when GitHub closes the menu under it', () => {
+  const { document, page, trigger, submenu } = openSettings();
+  trigger.click();
+  assert.ok(submenu());
+
+  // GitHub renders the menu anew each time it opens.
+  const menu = openModernSettings(document);
+  page.syncSettings('hide', () => {});
+  const again = menu.querySelector('[data-pr-ignore="trigger"]') as HTMLElement;
+  assert.equal(document.querySelector('[data-pr-ignore="submenu"]'), null);
+  again.click();
+  assert.equal(document.querySelectorAll('[data-pr-ignore="submenu"]').length, 1);
 });

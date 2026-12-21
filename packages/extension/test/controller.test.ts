@@ -172,7 +172,7 @@ test('new page: applies the setting chosen in the Diff settings menu', async () 
 
   trigger?.click();
   await settle();
-  const items = menu.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]');
+  const items = document.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]');
   assert.equal(items.length, 3);
 
   items[1]?.click();

@@ -19,6 +19,7 @@ const SETTINGS_ITEM = '[data-telemetry-action^="pull_requests.diff_settings.sele
 const ITEM_LABEL = '[data-component="ActionList.Item.Label"]';
 const ITEM_DESCRIPTION = '[data-component="ActionList.Description"]';
 const ITEM_TRAILING_VISUAL = '[data-component="ActionList.TrailingVisual"]';
+const MENU_OVERLAY = '[data-component="ActionMenu.Overlay"]';
 
 /** The name of the setting in the Diff settings menu. */
 const SETTING = 'Ignored files';
@@ -54,12 +55,18 @@ const DIRECTION_MARKS = /[\u200e\u200f]/g;
 const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 
+/** An open submenu of ours. */
+interface Submenu {
+  element: HTMLElement;
+  close(focusTrigger: boolean): void;
+}
+
 /** The new "Files changed" page, a React application. Signed-in users get it. */
 export class ModernPage implements Page {
   readonly kind = 'modern';
   readonly #document: Document;
-  /** The open submenus, by the item that opened them, with what closes them. */
-  readonly #submenus = new Map<Element, (focusTrigger: boolean) => void>();
+  /** The open submenus, by the item that opened them. */
+  readonly #submenus = new Map<Element, Submenu>();
   /** How many menu items have been made, to give each its own ids. */
   #items = 0;
 
@@ -158,6 +165,11 @@ export class ModernPage implements Page {
   }
 
   syncSettings(mode: Mode, select: (mode: Mode) => void): void {
+    // GitHub removes its menu without telling: let go of the submenus that went with it.
+    for (const [trigger, submenu] of this.#submenus) {
+      if (!trigger.isConnected) submenu.close(false);
+    }
+
     for (const menu of this.#settingsMenus()) {
       if (!menu.querySelector(`[${OWNED}="settings"]`)) {
         menu.append(...this.#settings(menu, select));
@@ -169,7 +181,8 @@ export class ModernPage implements Page {
         const description = trigger.querySelector(ITEM_DESCRIPTION);
         if (description) description.textContent = MODE_LABELS[mode];
       }
-      for (const item of menu.querySelectorAll(`[${OWNED}="mode"]`)) {
+      const submenu = trigger && this.#submenus.get(trigger);
+      for (const item of submenu?.element.querySelectorAll(`[${OWNED}="mode"]`) ?? []) {
         const checked = String(item.getAttribute('data-mode') === mode);
         if (item.getAttribute('aria-checked') !== checked) {
           item.setAttribute('aria-checked', checked);
@@ -247,8 +260,8 @@ export class ModernPage implements Page {
     trigger.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      const close = this.#submenus.get(trigger);
-      if (close) close(false);
+      const submenu = this.#submenus.get(trigger);
+      if (submenu) submenu.close(false);
       else open();
     });
     trigger.addEventListener('keydown', (event) => {
@@ -291,11 +304,15 @@ export class ModernPage implements Page {
   #openSubmenu(menu: Element, trigger: HTMLElement, select: (mode: Mode) => void): void {
     const list = trigger.parentElement;
     const group = list?.parentElement;
-    if (!list || !group || this.#submenus.has(trigger)) return;
+    // The box of GitHub's menu. The submenu goes inside it, next to the list of items: a
+    // click on the submenu must not count as a click outside the menu, which closes the menu,
+    // and the submenu has to go when the menu goes. It does not go inside the list, whose
+    // styles for items would apply to the options as well.
+    const box = menu.parentElement;
+    if (!list || !group || !box || this.#submenus.has(trigger)) return;
     const view = this.#document.defaultView;
+    const edge = menu.closest(MENU_OVERLAY) ?? box;
 
-    // The submenu lives inside GitHub's menu: a click on it must not count as a click outside
-    // the menu, which closes the menu, and it has to go when the menu goes.
     const submenu = this.#document.createElement('div');
     submenu.setAttribute(OWNED, 'submenu');
     submenu.setAttribute('role', 'none');
@@ -311,15 +328,12 @@ export class ModernPage implements Page {
     const optionList = copy(list, false) ?? this.#document.createElement('ul');
 
     const place = () => {
-      if (submenu.isConnected) placeBelow(submenu, trigger, view);
-      else stop();
-    };
-    const stop = () => {
-      view?.removeEventListener('resize', place);
-      view?.removeEventListener('scroll', place, true);
+      if (submenu.isConnected) placeBelow(submenu, trigger, edge, view);
+      else close(false);
     };
     const close = (focusTrigger: boolean) => {
-      stop();
+      view?.removeEventListener('resize', place);
+      view?.removeEventListener('scroll', place, true);
       this.#submenus.delete(trigger);
       submenu.remove();
       trigger.setAttribute('aria-expanded', 'false');
@@ -369,11 +383,11 @@ export class ModernPage implements Page {
     optionGroup.append(optionList);
     options.append(optionGroup);
     submenu.append(options);
-    group.append(submenu);
-    this.#submenus.set(trigger, close);
+    box.append(submenu);
+    this.#submenus.set(trigger, { element: submenu, close });
     trigger.setAttribute('aria-expanded', 'true');
 
-    placeBelow(submenu, trigger, view);
+    placeBelow(submenu, trigger, edge, view);
     view?.addEventListener('resize', place);
     view?.addEventListener('scroll', place, true);
     items[0]?.focus();
@@ -391,9 +405,14 @@ export class ModernPage implements Page {
 
 /**
  * Puts `submenu` where GitHub puts its own: below the item that opens it, or above when
- * there is no room below.
+ * there is no room below, in line with the left edge of the menu.
  */
-function placeBelow(submenu: HTMLElement, trigger: Element, view: Window | null): void {
+function placeBelow(
+  submenu: HTMLElement,
+  trigger: Element,
+  edge: Element,
+  view: Window | null,
+): void {
   const anchor = trigger.getBoundingClientRect();
   const box = submenu.getBoundingClientRect();
   const height = view?.innerHeight ?? 0;
@@ -404,7 +423,7 @@ function placeBelow(submenu: HTMLElement, trigger: Element, view: Window | null)
   if (top + box.height > height - VIEWPORT_MARGIN && above >= VIEWPORT_MARGIN) top = above;
   const left = Math.max(
     VIEWPORT_MARGIN,
-    Math.min(anchor.left, width - VIEWPORT_MARGIN - box.width),
+    Math.min(edge.getBoundingClientRect().left, width - VIEWPORT_MARGIN - box.width),
   );
 
   submenu.style.top = `${Math.round(top)}px`;
