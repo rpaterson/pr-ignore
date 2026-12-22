@@ -5,6 +5,11 @@
  * "PR Ignore" check to the commit instead of replacing the one from the `pull_request`
  * event, and that older check would keep its result. So a review does not produce a result
  * of its own. It runs the existing check again, which then sees the review.
+ *
+ * A workflow that runs on the review itself cannot do that for a pull request from a fork,
+ * because GitHub gives it a read-only token whatever permissions it asks for. That workflow
+ * therefore does nothing, and the PR Ignore workflow runs when it has completed (the
+ * `workflow_run` event), which comes with the permissions the workflow asks for.
  */
 
 /** A run of the workflow that this job belongs to. */
@@ -34,18 +39,8 @@ export interface RecheckOptions {
   finishMs?: number;
 }
 
-/** The events whose runs carry the result. */
-const CHECK_EVENTS = new Set(['pull_request', 'pull_request_target']);
-
-/**
- * Whether a `pull_request_review` event can change whether the pull request is approved.
- * A review that only comments cannot: it neither approves nor withdraws an approval.
- */
-export function changesApproval(action: unknown, state: unknown): boolean {
-  if (action === 'edited') return false;
-  if (action === 'submitted') return String(state).toLowerCase() !== 'commented';
-  return true;
-}
+/** The events on which PR Ignore checks a pull request, and whose runs carry the result. */
+export const CHECK_EVENTS: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);
 
 /** Runs the check of commit `headSha` again, and returns the run that was restarted. */
 export async function recheck(

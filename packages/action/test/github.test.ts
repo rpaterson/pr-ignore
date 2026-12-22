@@ -180,7 +180,7 @@ describe('createWorkflowRunsApi', () => {
         body: {
           workflow_runs: [
             run(5),
-            run(900, { event: 'pull_request_review', status: 'in_progress' }),
+            run(900, { event: 'workflow_run', status: 'in_progress' }),
             run(8),
           ],
         },
@@ -190,7 +190,7 @@ describe('createWorkflowRunsApi', () => {
     assert.deepEqual(await runs.listRuns('c0ffee'), [
       {
         id: 900,
-        event: 'pull_request_review',
+        event: 'workflow_run',
         completed: false,
         url: 'https://github.com/octo/repo/actions/runs/900',
       },

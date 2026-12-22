@@ -171,8 +171,7 @@ export function createWorkflowRunsApi(
         if (!isHttpError(error, 403)) throw error;
         throw new Error(
           'GitHub did not let PR Ignore run its check again. Give the workflow the ' +
-            '"actions: write" permission. GitHub never grants it for pull requests from ' +
-            `forks: run the check again by hand at ${run.url}`,
+            `"actions: write" permission, then run the check again by hand at ${run.url}`,
           { cause: error },
         );
       }
