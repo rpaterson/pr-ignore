@@ -65,3 +65,7 @@ npm run build
 * The plugin only changes what you see. The counts GitHub shows, such as the number on the "Files changed" tab, still include the hidden files.
 * It works on github.com, not on GitHub Enterprise Server.
 * GitHub loads the diffs of large files bit by bit. An ignored file whose diff has not been loaded yet is hidden until GitHub reports a comment or an annotation on it.
+
+## Future improvements
+
+PR Ignore does not enforce review: whether a pull request needs an approval before it can be merged is up to the rules of your repository. A GitHub Action that requires an approval for exactly the files that do not match `.prignore` was built and removed again. [docs/github-action.md](docs/github-action.md) records what was learned and where to pick it up.
