@@ -1,4 +1,7 @@
 # PR Ignore
+
+[![End-to-end tests](https://github.com/rpaterson/pr-ignore/actions/workflows/e2e.yml/badge.svg?branch=master)](https://github.com/rpaterson/pr-ignore/actions/workflows/e2e.yml?query=branch%3Amaster)
+
 Ignore files in GitHub Pull Requests based on a `.prignore` file versioned in Git. PR Ignore is useful to allow some less-sensitive files in a monorepo to be changed without review (e.g. by AI), while still requiring review on more sensitive files.
 
 Adding a `.prignore` file to your repository and optionally using the associated PR Ignore browser plugin and GitHub Action allows you to configure which paths in your repository need to be reviewed and which can be changed without review. The `.prignore` has patterns which match paths that do not need to be reviewed. When the PR Ignore browser plugin is installed it hides files which match the `.prignore` file from the GitHub Pull Request UI. The PR Ignore GitHub Action succeeds only if a PR has been reviewed or if all files in the PR match the `.prignore` file. 
