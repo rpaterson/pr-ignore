@@ -16,6 +16,10 @@ const TREE_ITEM = `${TREE} li[role="treeitem"]`;
 const BRANCH_NAME = 'a[data-component="BranchName"], a[class*="branchName"]';
 const SETTINGS_BUTTON = 'button[data-telemetry-action="pull_requests.diff_settings.open_menu"]';
 const SETTINGS_ITEM = '[data-telemetry-action^="pull_requests.diff_settings.select_"]';
+/** GitHub's "Whitespace changes", or failing that any item of the menu that opens a submenu. */
+const WHITESPACE_ITEM =
+  'li[data-telemetry-action="pull_requests.diff_settings.open_whitespace_menu"]';
+const SUBMENU_ITEM = 'li[aria-haspopup="true"]';
 const ITEM_LABEL = '[data-component="ActionList.Item.Label"]';
 const ITEM_DESCRIPTION = '[data-component="ActionList.Description"]';
 const ITEM_TRAILING_VISUAL = '[data-component="ActionList.TrailingVisual"]';
@@ -171,9 +175,7 @@ export class ModernPage implements Page {
     }
 
     for (const menu of this.#settingsMenus()) {
-      if (!menu.querySelector(`[${OWNED}="settings"]`)) {
-        menu.append(...this.#settings(menu, select));
-      }
+      if (!menu.querySelector(`[${OWNED}="trigger"]`)) this.#addSetting(menu, select);
       // The item that opens the submenu names the current choice, like GitHub's own.
       const trigger = menu.querySelector(`[${OWNED}="trigger"]`);
       if (trigger && trigger.getAttribute('data-mode') !== mode) {
@@ -227,28 +229,13 @@ export class ModernPage implements Page {
   }
 
   /**
-   * Builds the "Ignored files" setting from copies of GitHub's own "Whitespace changes", so
-   * that it looks and works the same: an item that names the setting and the current choice,
-   * and opens a submenu with the options.
+   * Adds the "Ignored files" setting to `menu`: an item that names the setting and the current
+   * choice, and opens a submenu with the options. It is a copy of GitHub's own "Whitespace
+   * changes", so that it looks and works the same, and goes right below it, in the same group.
    */
-  #settings(menu: Element, select: (mode: Mode) => void): HTMLElement[] {
-    const sample =
-      menu.querySelector('li[aria-haspopup="true"]') ?? menu.querySelector('li[role^="menuitem"]');
-    const sampleList = sample?.parentElement;
-    const sampleGroup = sampleList?.parentElement;
-    const sampleDivider = menu.querySelector('li[data-component="ActionList.Divider"]');
-
-    const divider = copy(sampleDivider, false) ?? this.#document.createElement('li');
-    divider.setAttribute(OWNED, 'divider');
-    divider.setAttribute('role', 'separator');
-
-    const group = copy(sampleGroup, false) ?? this.#document.createElement('li');
-    group.setAttribute(OWNED, 'settings');
-    group.setAttribute('role', 'none');
-
-    const list = copy(sampleList, false) ?? this.#document.createElement('ul');
-    list.setAttribute('role', 'group');
-    list.setAttribute('aria-label', SETTING);
+  #addSetting(menu: Element, select: (mode: Mode) => void): void {
+    const whitespace = menu.querySelector(WHITESPACE_ITEM) ?? menu.querySelector(SUBMENU_ITEM);
+    const sample = whitespace ?? menu.querySelector('li[role^="menuitem"]');
 
     const trigger = this.#item(sample, SETTING, '');
     trigger.setAttribute(OWNED, 'trigger');
@@ -271,9 +258,31 @@ export class ModernPage implements Page {
       open();
     });
 
+    if (whitespace) {
+      whitespace.after(trigger);
+      return;
+    }
+
+    // A menu without "Whitespace changes": the setting gets a group of its own at the end.
+    const sampleList = sample?.parentElement;
+    const sampleGroup = sampleList?.parentElement;
+    const sampleDivider = menu.querySelector('li[data-component="ActionList.Divider"]');
+
+    const divider = copy(sampleDivider, false) ?? this.#document.createElement('li');
+    divider.setAttribute(OWNED, 'divider');
+    divider.setAttribute('role', 'separator');
+
+    const group = copy(sampleGroup, false) ?? this.#document.createElement('li');
+    group.setAttribute(OWNED, 'group');
+    group.setAttribute('role', 'none');
+
+    const list = copy(sampleList, false) ?? this.#document.createElement('ul');
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', SETTING);
+
     list.append(trigger);
     group.append(list);
-    return [divider, group];
+    menu.append(divider, group);
   }
 
   /** An item of the menu, made from a copy of one of GitHub's. */
@@ -326,6 +335,7 @@ export class ModernPage implements Page {
     const optionGroup = copy(group, false) ?? this.#document.createElement('li');
     optionGroup.removeAttribute(OWNED);
     const optionList = copy(list, false) ?? this.#document.createElement('ul');
+    optionList.setAttribute('aria-label', SETTING);
 
     const place = () => {
       if (submenu.isConnected) placeBelow(submenu, trigger, edge, view);

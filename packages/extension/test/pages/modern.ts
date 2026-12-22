@@ -157,7 +157,8 @@ export function openModernSettings(document: Document): HTMLElement {
     <div data-component="Portal"><div role="none" data-component="ActionMenu.Overlay">
       <div class="prc-ActionMenu-ActionMenuContainer-Om1Qz">
         <ul class="prc-ActionList-ActionList-rPFF2" role="menu" aria-labelledby="_r_12p_"
-            data-component="ActionList" data-variant="inset" data-mixed-descriptions="true">
+            data-component="ActionList" data-dividers="false" data-variant="inset"
+            data-mixed-descriptions="true">
           <li class="prc-ActionList-Group-lMIPQ" data-component="ActionList.Group" role="none">
             <div role="presentation" aria-hidden="true" data-component="GroupHeadingWrap"
               class="prc-ActionList-GroupHeadingWrap-laXcX"><span
