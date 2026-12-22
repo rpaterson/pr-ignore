@@ -84,13 +84,14 @@ export async function circle(page: Page, boxes: Box[]): Promise<void> {
       // one that stays close to it, or it would run across everything around the block.
       const block = Math.max(0, Math.min(1, (Math.min(box.width, box.height) - 40) / 140));
       const squareness = between(2.4, 5, block);
-      const margin = between(9, 3, block);
+      // Menus are stacked: there is less room above and below a block than beside it.
+      const margin = { x: 9, y: between(9, 3, block) };
       const centerX = box.x + box.width / 2;
       const centerY = box.y + box.height / 2;
       // Enough room for the corners of the box, which an ellipse cuts off.
       const stretch = 2 ** (1 / squareness) * 0.9;
-      const radiusX = (box.width / 2) * stretch + margin;
-      const radiusY = (box.height / 2) * stretch + margin;
+      const radiusX = (box.width / 2) * stretch + margin.x;
+      const radiusY = (box.height / 2) * stretch + margin.y;
       const tilt = (random() - 0.5) * Math.min(0.12, 14 / radiusX) * (1 - block);
       // The pen starts at the top left, or below a block, goes round once and a bit, and ends
       // up further out.

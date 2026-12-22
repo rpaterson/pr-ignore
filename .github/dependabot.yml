@@ -1,0 +1,31 @@
+# Dependabot opens pull requests for new versions of the dependencies: one for all npm
+# packages and one for all GitHub Actions, at most once a week.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Leaves a version alone until it has been out for a week. Security updates do not wait.
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ["*"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
