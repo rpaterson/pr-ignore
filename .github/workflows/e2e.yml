@@ -34,9 +34,9 @@ jobs:
           E2E_GITHUB_USERNAME: ${{ vars.E2E_GITHUB_USERNAME }}
           E2E_GITHUB_PASSWORD: ${{ secrets.E2E_GITHUB_PASSWORD }}
           E2E_GITHUB_TOTP_SECRET: ${{ secrets.E2E_GITHUB_TOTP_SECRET }}
-          # Pull requests from forks get no secrets and skip the signed-in tests. Everywhere
-          # else, missing credentials are a failure.
-          E2E_REQUIRE_SIGN_IN: ${{ github.event_name != 'pull_request' }}
+          # Pull requests from forks and the branches of Dependabot get no secrets and skip
+          # the signed-in tests. Everywhere else, missing credentials are a failure.
+          E2E_REQUIRE_SIGN_IN: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:

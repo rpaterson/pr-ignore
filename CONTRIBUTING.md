@@ -42,3 +42,11 @@ GitHub serves the classic "Files changed" tab to visitors and the new one to sig
 * **Signed in**, on the new tab and on the private repository. These tests sign in as a service user and only run in GitHub Actions, which has its credentials: the repository variable `E2E_GITHUB_USERNAME` and the repository secrets `E2E_GITHUB_PASSWORD` and `E2E_GITHUB_TOTP_SECRET`. The service user needs write access to both fixture repositories. Elsewhere these tests are skipped.
 
 The tests also run every Monday, because GitHub changes its pages without notice. The screenshots in the README are taken by `e2e/tests/screenshots.spec.ts`.
+
+## Dependency updates
+
+[Dependabot](.github/dependabot.yml) opens pull requests for new versions of the npm packages and of the GitHub Actions that the workflows use: at most one pull request for each of the two per week, and only for versions that have been out for 7 days. Security updates do not wait.
+
+On these pull requests the signed-in end-to-end tests are skipped, because GitHub does not give the repository's secrets to workflows that Dependabot triggers. They run once you push a commit of your own to the pull request, or if `E2E_GITHUB_PASSWORD` and `E2E_GITHUB_TOTP_SECRET` are also stored as Dependabot secrets.
+
+In the workflows, actions are pinned to a commit, with the version in a comment. Dependabot updates both.
