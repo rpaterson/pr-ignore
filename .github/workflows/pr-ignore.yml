@@ -19,11 +19,9 @@ permissions:
 jobs:
   pr-ignore:
     # After a review, the job runs the check of the pull request again instead of checking by
-    # itself. GitHub shows that job on the latest commit of the default branch, where it goes
-    # by another name.
+    # itself. GitHub shows that job on the latest commit of the default branch. It goes by
+    # another name there, so that it is never taken for the check of a pull request.
     name: ${{ github.event_name == 'workflow_run' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
-    # A review that only comments is not reported: there is nothing to run again.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
