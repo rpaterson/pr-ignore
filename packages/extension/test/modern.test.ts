@@ -192,21 +192,24 @@ function openSettings(mode: Mode = 'hide') {
 const text = (element: Element | null | undefined, part: 'Item.Label' | 'Description') =>
   element?.querySelector(`[data-component="ActionList.${part}"]`)?.textContent;
 
-test('adds the "Ignored files" setting to the open Diff settings menu', () => {
+test('adds the "Ignored files" setting right below "Whitespace changes", in its group', () => {
   const { document, page } = open();
   page.syncSettings('hide', () => {});
   assert.equal(document.querySelector('[data-pr-ignore]'), null);
 
   const menu = openModernSettings(document);
+  const groups = menu.children.length;
   page.syncSettings('hide', () => {});
   page.syncSettings('hide', () => {});
 
-  const groups = menu.querySelectorAll('[data-pr-ignore="settings"]');
-  assert.equal(groups.length, 1);
-  const group = groups[0] as Element;
-  assert.equal(group.previousElementSibling?.getAttribute('data-component'), 'ActionList.Divider');
-  assert.equal(group.className, 'prc-ActionList-Group-lMIPQ');
-  assert.equal(group.querySelector('ul')?.getAttribute('aria-label'), 'Ignored files');
+  const triggers = menu.querySelectorAll('[data-pr-ignore="trigger"]');
+  assert.equal(triggers.length, 1);
+  const whitespace = menu.querySelector('[data-telemetry-action$="open_whitespace_menu"]');
+  assert.equal(triggers[0]?.previousElementSibling, whitespace);
+  assert.equal(triggers[0]?.parentElement, whitespace?.parentElement);
+  assert.equal(triggers[0]?.nextElementSibling, null);
+  assert.equal(menu.children.length, groups, 'no group or divider is added');
+  assert.equal(menu.querySelectorAll('[data-pr-ignore]').length, 1);
 });
 
 test('the setting is an item like "Whitespace changes" that names the current choice', () => {
@@ -243,6 +246,7 @@ test('opens a submenu with the options, described like those of "Whitespace chan
   assert.equal(trigger.getAttribute('aria-expanded'), 'true');
   const list = submenu()?.querySelector('ul[role="menu"]');
   assert.equal(list?.getAttribute('aria-label'), 'Ignored files');
+  assert.equal(list?.querySelector('ul')?.getAttribute('aria-label'), 'Ignored files');
   assert.equal(list?.className, menu.className);
   assert.equal(
     submenu()?.closest('[data-component="ActionMenu.Overlay"]'),
@@ -359,16 +363,15 @@ test('leaves the submenu of "Whitespace changes" alone', () => {
   page.syncSettings('hide', () => {});
 
   assert.equal(whitespace.querySelector('[data-pr-ignore]'), null);
-  assert.equal(menu.querySelectorAll('[data-pr-ignore="settings"]').length, 1);
+  assert.equal(menu.querySelectorAll('[data-pr-ignore="trigger"]').length, 1);
 
   // Nor does our own submenu get the setting a second time.
   trigger.click();
   page.syncSettings('hide', () => {});
-  assert.equal(document.querySelectorAll('[data-pr-ignore="settings"]').length, 1);
   assert.equal(document.querySelectorAll('[data-pr-ignore="trigger"]').length, 1);
 });
 
-test('builds the setting from whatever item there is when GitHub has no submenu', () => {
+test('gives the setting a group of its own at the end when GitHub has no submenu', () => {
   const { document, page } = open();
   const menu = openModernSettings(document);
   menu
@@ -377,9 +380,18 @@ test('builds the setting from whatever item there is when GitHub has no submenu'
     ?.remove();
   const selected: Mode[] = [];
   page.syncSettings('hide', (mode) => void selected.push(mode));
+  page.syncSettings('hide', (mode) => void selected.push(mode));
 
+  assert.equal(menu.querySelectorAll('[data-pr-ignore="trigger"]').length, 1);
   const trigger = menu.querySelector('[data-pr-ignore="trigger"]') as HTMLElement;
   assert.equal(text(trigger, 'Item.Label'), 'Ignored files');
+  const group = menu.lastElementChild;
+  assert.equal(group?.getAttribute('data-pr-ignore'), 'group');
+  assert.equal(group?.className, 'prc-ActionList-Group-lMIPQ');
+  assert.equal(group?.previousElementSibling?.getAttribute('data-component'), 'ActionList.Divider');
+  assert.equal(trigger.parentElement?.getAttribute('aria-label'), 'Ignored files');
+  assert.equal(trigger.parentElement?.parentElement, group);
+
   trigger.click();
   const options = [...document.querySelectorAll<HTMLElement>('[data-pr-ignore="mode"]')];
   assert.deepEqual(
