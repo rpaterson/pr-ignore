@@ -28,6 +28,8 @@ The browser plugin modifies the GitHub Pull Request UI to hide files which do no
 
 ![The "Ignored files" setting in the Diff settings menu](docs/screenshots/settings.png)
 
+In the screenshots, red ellipses mark what the plugin adds to GitHub's page.
+
 * **Always hide** and **Always show** are saved in your browser and apply to every repository.
 * **Show for this diff only** shows the ignored files of one pull request, for as long as its tab stays open.
 

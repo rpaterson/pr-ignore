@@ -41,7 +41,7 @@ GitHub serves the classic "Files changed" tab to visitors and the new one to sig
 * **Signed out**, on the classic tab. These tests run anywhere.
 * **Signed in**, on the new tab and on the private repository. These tests sign in as a service user and only run in GitHub Actions, which has its credentials: the repository variable `E2E_GITHUB_USERNAME` and the repository secrets `E2E_GITHUB_PASSWORD` and `E2E_GITHUB_TOTP_SECRET`. The service user needs write access to both fixture repositories. Elsewhere these tests are skipped.
 
-The tests also run every Monday, because GitHub changes its pages without notice. The screenshots in the README are taken by `e2e/tests/screenshots.spec.ts`.
+The tests also run every Monday, because GitHub changes its pages without notice. The screenshots in the README are taken by `e2e/tests/screenshots.spec.ts`, which also draws the red ellipses around the parts that PR Ignore adds.
 
 ## Dependency updates
 
