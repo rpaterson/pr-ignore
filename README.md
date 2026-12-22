@@ -74,7 +74,9 @@ The GitHub Action should be configured to run on Pull Requests and succeeds if t
 
 Those rules combine to enable PRs with only files that match your `.prignore` patterns to be merged without waiting for reviewer approval. However PRs that contain files which do not match your `.prignore` patterns will still require a reviewer to approve.
 
-Add this workflow as `.github/workflows/pr-ignore.yml`. The status check to require is the one called `PR Ignore`.
+Add these two workflows. The status check to require is the one called `PR Ignore`.
+
+`.github/workflows/pr-ignore.yml` checks the pull request:
 
 ```yaml
 name: PR Ignore
@@ -83,8 +85,10 @@ on:
   pull_request:
     # "edited" covers a change of the target branch, whose .prignore files apply.
     types: [opened, reopened, synchronize, edited]
-  pull_request_review:
-    types: [submitted, dismissed]
+  # A review, reported by pr-ignore-review.yml.
+  workflow_run:
+    workflows: [PR Ignore review]
+    types: [completed]
 
 permissions:
   # Lets a review run the check again.
@@ -94,11 +98,35 @@ permissions:
 
 jobs:
   pr-ignore:
-    name: ${{ github.event_name == 'pull_request_review' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
+    name: ${{ github.event_name == 'workflow_run' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped'
     runs-on: ubuntu-latest
     steps:
       - uses: rpaterson/pr-ignore@master
 ```
+
+`.github/workflows/pr-ignore-review.yml` reports a review, so that the first workflow runs its check again:
+
+```yaml
+name: PR Ignore review
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  review:
+    name: Report the review
+    # A review that only comments does not change whether the pull request is approved.
+    if: github.event.review.state != 'commented'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "The PR Ignore workflow now runs its check again."
+```
+
+A review needs a workflow of its own because GitHub gives a workflow that runs on a review of a pull request from a fork a read-only token, which may not run the check again. Reviews take effect once both workflows are on the default branch.
 
 ### When a pull request counts as reviewed
 
@@ -108,10 +136,6 @@ PR Ignore follows the rules GitHub applies when a branch requires approval:
 * nobody with write access is requesting changes.
 
 Only the latest review of each person counts, a dismissed review does not count, and neither does a review by the author of the pull request.
-
-### What happens after a review
-
-GitHub does not give workflows the `actions: write` permission for pull requests from forks. After a review of such a pull request, run the "PR Ignore" check again by hand with "Re-run jobs".
 
 ### Details
 

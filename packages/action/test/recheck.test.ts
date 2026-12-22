@@ -5,7 +5,14 @@ import { recheck, type WorkflowRun, type WorkflowRunsApi } from '../src/recheck.
 const SHA = 'c0ffee1234567890';
 
 function run(id: number, extra: Partial<WorkflowRun> = {}): WorkflowRun {
-  return { id, event: 'pull_request', completed: true, url: `https://runs/${id}`, ...extra };
+  return {
+    id,
+    event: 'pull_request',
+    completed: true,
+    conclusion: 'failure',
+    url: `https://runs/${id}`,
+    ...extra,
+  };
 }
 
 /**
@@ -22,7 +29,8 @@ function fake(listings: WorkflowRun[][], finishesAfter = 0) {
     },
     async getRun(id) {
       calls.push(`get ${id}`);
-      return run(id, { completed: --finishesAfter <= 0 });
+      const completed = --finishesAfter <= 0;
+      return run(id, { completed, conclusion: completed ? 'failure' : null });
     },
     async rerun({ id }) {
       calls.push(`rerun ${id}`);
@@ -36,7 +44,7 @@ function fake(listings: WorkflowRun[][], finishesAfter = 0) {
 describe('recheck', () => {
   it('runs the newest check of the commit again', async () => {
     const { api, calls, slept, options } = fake([
-      [run(9, { event: 'workflow_run', completed: false }), run(7), run(3)],
+      [run(9, { event: 'workflow_run', completed: false, conclusion: null }), run(7), run(3)],
     ]);
 
     assert.deepEqual(await recheck(api, SHA, options), run(7));
@@ -51,7 +59,7 @@ describe('recheck', () => {
   });
 
   it('waits for the check of a commit that was only just pushed', async () => {
-    const rerun = run(9, { event: 'workflow_run', completed: false });
+    const rerun = run(9, { event: 'workflow_run', completed: false, conclusion: null });
     const { api, calls, slept, options } = fake([[rerun], [rerun], [run(10), rerun]]);
 
     assert.deepEqual(await recheck(api, SHA, options), run(10));
@@ -71,15 +79,28 @@ describe('recheck', () => {
   });
 
   it('waits for a check that is running, because only a finished run can run again', async () => {
-    const { api, calls, slept, options } = fake([[run(7, { completed: false })]], 3);
+    const { api, calls, slept, options } = fake(
+      [[run(7, { completed: false, conclusion: null })]],
+      3,
+    );
 
     assert.deepEqual(await recheck(api, SHA, options), run(7));
     assert.deepEqual(calls, [`list ${SHA}`, 'get 7', 'get 7', 'get 7', 'rerun 7']);
     assert.deepEqual(slept, [10, 10]);
   });
 
+  it('leaves a check alone that waits for a maintainer to approve it', async () => {
+    const { api, calls, options } = fake([[run(7, { conclusion: 'action_required' })]]);
+
+    assert.equal(await recheck(api, SHA, options), undefined);
+    assert.deepEqual(calls, [`list ${SHA}`]);
+  });
+
   it('fails when the check does not finish in time', async () => {
-    const { api, calls, options } = fake([[run(7, { completed: false })]], Infinity);
+    const { api, calls, options } = fake(
+      [[run(7, { completed: false, conclusion: null })]],
+      Infinity,
+    );
 
     await assert.rejects(
       recheck(api, SHA, { ...options, finishMs: 20 }),
