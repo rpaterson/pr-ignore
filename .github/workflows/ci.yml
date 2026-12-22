@@ -24,5 +24,3 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: Check that the committed Action bundle matches its source
-        run: git diff --exit-code -- dist

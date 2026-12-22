@@ -1,7 +1,7 @@
 node_modules/
 *.tsbuildinfo
 
-# Build output. The Action bundle in /dist is committed on purpose: GitHub runs it directly.
+# Build output
 /packages/*/dist/
 
 # Playwright
