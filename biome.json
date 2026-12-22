@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!dist", "!**/*.md"]
+    "includes": ["**", "!**/*.md"]
   },
   "formatter": {
     "indentStyle": "space",

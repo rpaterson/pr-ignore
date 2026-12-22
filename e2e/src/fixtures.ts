@@ -58,9 +58,6 @@ export const ONLY_IGNORED = {
   hidden: ['deps.lock', 'generated/schema.json'],
 } as const;
 
-/** Pull request 3 in the public repository: needs review, and has been approved. */
-export const APPROVED = { number: 3 } as const;
-
 /** GitHub names the diff of a file after the SHA-256 of its path. */
 export function digest(path: string): string {
   return createHash('sha256').update(path).digest('hex');

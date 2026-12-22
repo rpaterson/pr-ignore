@@ -4,11 +4,11 @@
 
 Ignore files in GitHub Pull Requests based on a `.prignore` file versioned in Git. PR Ignore is useful to allow some less-sensitive files in a monorepo to be changed without review (e.g. by AI), while still requiring review on more sensitive files.
 
-Adding a `.prignore` file to your repository and optionally using the associated PR Ignore browser plugin and GitHub Action allows you to configure which paths in your repository need to be reviewed and which can be changed without review. The `.prignore` has patterns which match paths that do not need to be reviewed. When the PR Ignore browser plugin is installed it hides files which match the `.prignore` file from the GitHub Pull Request UI. The PR Ignore GitHub Action succeeds only if a PR has been reviewed or if all files in the PR match the `.prignore` file. 
+Adding a `.prignore` file to your repository and using the PR Ignore browser plugin allows you to configure which paths in your repository need to be reviewed and which can be changed without review. The `.prignore` has patterns which match paths that do not need to be reviewed. When the PR Ignore browser plugin is installed it hides files which match the `.prignore` file from the GitHub Pull Request UI.
 
 ## `.prignore` file
 
-`.prignore` files use the same syntax and conventions as [`.gitignore`](https://git-scm.com/docs/gitignore) files. Rules in the `.prignore` file match file paths that do not need to be reviewed. The browser plugin and GitHub Action apply the rules from the `.prignore` files in the pull request's target branch.
+`.prignore` files use the same syntax and conventions as [`.gitignore`](https://git-scm.com/docs/gitignore) files. Rules in the `.prignore` file match file paths that do not need to be reviewed. The browser plugin applies the rules from the `.prignore` files in the pull request's target branch.
 
 ```gitignore
 # Paths matched here do not need PR review.
@@ -24,7 +24,7 @@ frontend/**
 
 ## Browser Plugin
 
-The optional browser plugin modifies the GitHub Pull Request UI to hide files which do not need to be reviewed. It reads the `.prignore` files in the PR's target branch and removes them from the diff in the "Files changed" tab. Under the "Diff settings" menu there is a setting "Ignored files" with options "Always hide" (the default), "Always show", or "Show for this diff only".
+The browser plugin modifies the GitHub Pull Request UI to hide files which do not need to be reviewed. It reads the `.prignore` files in the PR's target branch and removes them from the diff in the "Files changed" tab. Under the "Diff settings" menu there is a setting "Ignored files" with options "Always hide" (the default), "Always show", or "Show for this diff only".
 
 ![The "Ignored files" setting in the Diff settings menu](docs/screenshots/settings.png)
 
@@ -66,80 +66,6 @@ npm run build
 * It works on github.com, not on GitHub Enterprise Server.
 * GitHub loads the diffs of large files bit by bit. An ignored file whose diff has not been loaded yet is hidden until GitHub reports a comment or an annotation on it.
 
-## GitHub Action
+## Future improvements
 
-The GitHub Action should be configured to run on Pull Requests and succeeds if the PR has been reviewed, or if all the files in the PR match the `.prignore` files in the PR's target branch. Configure your GitHub repository Ruleset:
- * Enable "Require a pull request before merging" (but do not require approval)
- * Enable "Require status checks to pass" and add a workflow that calls PR Ignore to the "Required status checks" list
-
-Those rules combine to enable PRs with only files that match your `.prignore` patterns to be merged without waiting for reviewer approval. However PRs that contain files which do not match your `.prignore` patterns will still require a reviewer to approve.
-
-Add these two workflows. The status check to require is the one called `PR Ignore`.
-
-`.github/workflows/pr-ignore.yml` checks the pull request:
-
-```yaml
-name: PR Ignore
-
-on:
-  pull_request:
-    # "edited" covers a change of the target branch, whose .prignore files apply.
-    types: [opened, reopened, synchronize, edited]
-  # A review, reported by pr-ignore-review.yml.
-  workflow_run:
-    workflows: [PR Ignore review]
-    types: [completed]
-
-permissions:
-  # Lets a review run the check again.
-  actions: write
-  contents: read
-  pull-requests: read
-
-jobs:
-  pr-ignore:
-    name: ${{ github.event_name == 'workflow_run' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: rpaterson/pr-ignore@master
-```
-
-`.github/workflows/pr-ignore-review.yml` reports a review, so that the first workflow runs its check again:
-
-```yaml
-name: PR Ignore review
-
-on:
-  pull_request_review:
-    types: [submitted, dismissed]
-
-permissions: {}
-
-jobs:
-  review:
-    name: Report the review
-    # A review that only comments does not change whether the pull request is approved.
-    if: github.event.review.state != 'commented'
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "The PR Ignore workflow now runs its check again."
-```
-
-A review needs a workflow of its own because GitHub gives a workflow that runs on a review of a pull request from a fork a read-only token, which may not run the check again. Reviews take effect once both workflows are on the default branch.
-
-### When a pull request counts as reviewed
-
-PR Ignore follows the rules GitHub applies when a branch requires approval:
-
-* at least one person with write access to the repository has approved the pull request, and
-* nobody with write access is requesting changes.
-
-Only the latest review of each person counts, a dismissed review does not count, and neither does a review by the author of the pull request.
-
-### Details
-
-| Output | |
-| --- | --- |
-| `ignored` | `true` when every changed file matches `.prignore`, so no review is required. |
-| `approved` | `true` when the pull request has files that need review and it is approved. |
-| `files-needing-review` | JSON array of the changed files that do not match `.prignore`. |
+PR Ignore does not enforce review: whether a pull request needs an approval before it can be merged is up to the rules of your repository. A GitHub Action that requires an approval for exactly the files that do not match `.prignore` was built and removed again. [docs/github-action.md](docs/github-action.md) records what was learned and where to pick it up.

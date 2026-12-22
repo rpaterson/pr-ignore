@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   e2e:
-    name: Extension and Action against github.com
+    name: Extension against github.com
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -31,7 +31,6 @@ jobs:
         working-directory: e2e
       - run: npm test --workspace e2e
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           E2E_GITHUB_USERNAME: ${{ vars.E2E_GITHUB_USERNAME }}
           E2E_GITHUB_PASSWORD: ${{ secrets.E2E_GITHUB_PASSWORD }}
           E2E_GITHUB_TOTP_SECRET: ${{ secrets.E2E_GITHUB_TOTP_SECRET }}
