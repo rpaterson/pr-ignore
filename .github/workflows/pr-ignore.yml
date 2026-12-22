@@ -22,6 +22,8 @@ jobs:
     # itself. GitHub shows that job on the latest commit of the default branch, where it goes
     # by another name.
     name: ${{ github.event_name == 'workflow_run' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
+    # A review that only comments is not reported: there is nothing to run again.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
