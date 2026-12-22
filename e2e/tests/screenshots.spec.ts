@@ -33,13 +33,6 @@ async function screenshot(
 function screenshots(run: typeof test, kind: FilesChanged['kind']) {
   run.use(size);
 
-  run('hidden files', async ({ page }) => {
-    const files = new FilesChanged(page, kind);
-    await files.open(PUBLIC_REPOSITORY, MIXED.number);
-    await expect(files.notice).toBeVisible();
-    await screenshot(page, `${kind}-hidden`);
-  });
-
   run('Diff settings menu', async ({ page }) => {
     const files = new FilesChanged(page, kind);
     await files.open(PUBLIC_REPOSITORY, MIXED.number);

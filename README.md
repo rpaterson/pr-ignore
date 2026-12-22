@@ -3,17 +3,14 @@ Ignore files in GitHub Pull Requests based on a `.prignore` file versioned in Gi
 
 Adding a `.prignore` file to your repository and using the PR Ignore browser plugin allows you to configure which paths in your repository need to be reviewed and which can be changed without review. The `.prignore` has patterns which match paths that do not need to be reviewed. When the PR Ignore browser plugin is installed it hides files which match the `.prignore` file from the GitHub Pull Request UI.
 
-![The "Files changed" tab with eight files hidden by PR Ignore](docs/screenshots/hidden.png)
-
 ## `.prignore` file
 
 `.prignore` files use the same syntax and conventions as [`.gitignore`](https://git-scm.com/docs/gitignore) files. Rules in the `.prignore` file match file paths that do not need to be reviewed. The browser plugin applies the rules from the `.prignore` files in the pull request's target branch.
 
 ```gitignore
-# Paths matched here do not need review.
-generated/
-*.lock
+# Paths matched here do not need PR review.
 docs/**/*.md
+frontend/**
 !docs/security/**
 ```
 
@@ -41,11 +38,7 @@ Some files are never hidden, although they match `.prignore`:
 * files with an annotation from a check, such as a GitHub Actions warning;
 * the file a link points to (a URL that ends in `#diff-…`).
 
-The plugin works on both versions of the "Files changed" tab that GitHub serves, the new one and the classic one. On the new one, "Ignored files" is a submenu like GitHub's own "Whitespace changes".
-
-### How it reads `.prignore`
-
-The plugin uses the session of the github.com page you are looking at, the same way the page itself loads data. It needs no access token and works for every repository you can open, private ones included. It talks to github.com only, and asks for no browser permission other than storing the "Ignored files" setting.
+The plugin works on both versions of the "Files changed" tab that GitHub serves, the new one and the classic one.
 
 ### Installing
 
@@ -66,8 +59,7 @@ npm run build
 
 * The plugin only changes what you see. The counts GitHub shows, such as the number on the "Files changed" tab, still include the hidden files.
 * It works on github.com, not on GitHub Enterprise Server.
-* The automated tests drive Chromium. The Firefox build is made from the same code, but is not tested in Firefox.
-* GitHub loads the diffs of a large pull request bit by bit. A file whose diff has not been loaded yet is hidden until GitHub reports a comment or an annotation on it.
+* GitHub loads the diffs of large files bit by bit. An ignored file whose diff has not been loaded yet is hidden until GitHub reports a comment or an annotation on it.
 
 ## Development
 
