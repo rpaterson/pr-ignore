@@ -39,6 +39,22 @@ test.describe('new page, signed in', () => {
     await page.keyboard.press('Escape');
     await expect(overlays).toHaveCount(1);
 
+    // The item sits right below "Whitespace changes", in the same group, and the arrow keys
+    // reach it like GitHub's own items.
+    expect(
+      await files.setting.evaluate((element) => [
+        element.previousElementSibling?.getAttribute('data-telemetry-action'),
+        element.parentElement?.getAttribute('aria-label'),
+      ]),
+    ).toEqual(['pull_requests.diff_settings.open_whitespace_menu', 'Whitespace changes']);
+    await expect(whitespace).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(files.setting).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(files.setting).not.toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(files.setting).toBeFocused();
+
     // The item names the setting and the current choice, and does not show the options.
     await expect(files.setting).toHaveAccessibleName('Ignored files');
     await expect(files.setting).toContainText('Always hide');
@@ -57,12 +73,15 @@ test.describe('new page, signed in', () => {
     await expect(files.options().first()).toBeFocused();
     expect(await box(files.submenu)).toEqual(look);
     // It opens right below the item, in line with the left edge of the menu.
-    const [item, menu, submenu] = [
+    const [above, item, menu, submenu] = [
+      await whitespace.boundingBox(),
       await files.setting.boundingBox(),
       await overlays.first().boundingBox(),
       await files.submenu.boundingBox(),
     ];
-    if (!item || !menu || !submenu) throw new Error('The submenu is not on the page.');
+    if (!above || !item || !menu || !submenu) throw new Error('The submenu is not on the page.');
+    expect(Math.abs(item.y - (above.y + above.height))).toBeLessThanOrEqual(2);
+    expect(item.height).toBe(above.height);
     const gap = submenu.y - (item.y + item.height);
     expect(gap).toBeGreaterThanOrEqual(0);
     expect(gap).toBeLessThanOrEqual(8);
