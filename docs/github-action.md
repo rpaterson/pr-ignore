@@ -4,7 +4,7 @@ PR Ignore is a browser plugin. It hides the files that `.prignore` matches, but 
 
 A GitHub Action for that was built and then removed, because making it both reliable and trustworthy turned out to be more complicated than expected. This document records what the Action did, what was learned about GitHub while building it, and where to pick the work up.
 
-The last version of the Action is in commit [`11c19fe`](https://github.com/rpaterson/pr-ignore/pull/1/commits/11c19fe80e11f153bb5b87a0eca6c839a3591ca3) of pull request #1: `packages/action`, `action.yml`, `dist/index.js` and the two workflows in `.github/workflows`.
+The Action's code never reached `master`. Its last version is commit [`11c19fe`](https://github.com/rpaterson/pr-ignore/commit/11c19fe80e11f153bb5b87a0eca6c839a3591ca3): `packages/action`, `action.yml`, `dist/index.js` and the two workflows in `.github/workflows`. That commit was on the branch of pull request #1 until the branch was rebuilt without the Action. It is on no lasting branch, so GitHub may delete it in time.
 
 Each finding below says how it is known:
 
