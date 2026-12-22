@@ -3,17 +3,14 @@ Ignore files in GitHub Pull Requests based on a `.prignore` file versioned in Gi
 
 Adding a `.prignore` file to your repository and optionally using the associated PR Ignore browser plugin and GitHub Action allows you to configure which paths in your repository need to be reviewed and which can be changed without review. The `.prignore` has patterns which match paths that do not need to be reviewed. When the PR Ignore browser plugin is installed it hides files which match the `.prignore` file from the GitHub Pull Request UI. The PR Ignore GitHub Action succeeds only if a PR has been reviewed or if all files in the PR match the `.prignore` file. 
 
-![The "Files changed" tab with eight files hidden by PR Ignore](docs/screenshots/hidden.png)
-
 ## `.prignore` file
 
 `.prignore` files use the same syntax and conventions as [`.gitignore`](https://git-scm.com/docs/gitignore) files. Rules in the `.prignore` file match file paths that do not need to be reviewed. The browser plugin and GitHub Action apply the rules from the `.prignore` files in the pull request's target branch.
 
 ```gitignore
-# Paths matched here do not need review.
-generated/
-*.lock
+# Paths matched here do not need PR review.
 docs/**/*.md
+frontend/**
 !docs/security/**
 ```
 
@@ -41,11 +38,7 @@ Some files are never hidden, although they match `.prignore`:
 * files with an annotation from a check, such as a GitHub Actions warning;
 * the file a link points to (a URL that ends in `#diff-…`).
 
-The plugin works on both versions of the "Files changed" tab that GitHub serves, the new one and the classic one. On the new one, "Ignored files" is a submenu like GitHub's own "Whitespace changes".
-
-### How it reads `.prignore`
-
-The plugin uses the session of the github.com page you are looking at, the same way the page itself loads data. It needs no access token and works for every repository you can open, private ones included. It talks to github.com only, and asks for no browser permission other than storing the "Ignored files" setting.
+The plugin works on both versions of the "Files changed" tab that GitHub serves, the new one and the classic one.
 
 ### Installing
 
@@ -66,8 +59,7 @@ npm run build
 
 * The plugin only changes what you see. The counts GitHub shows, such as the number on the "Files changed" tab, still include the hidden files.
 * It works on github.com, not on GitHub Enterprise Server.
-* The automated tests drive Chromium. The Firefox build is made from the same code, but is not tested in Firefox.
-* GitHub loads the diffs of a large pull request bit by bit. A file whose diff has not been loaded yet is hidden until GitHub reports a comment or an annotation on it.
+* GitHub loads the diffs of large files bit by bit. An ignored file whose diff has not been loaded yet is hidden until GitHub reports a comment or an annotation on it.
 
 ## GitHub Action
 
@@ -97,9 +89,6 @@ permissions:
 
 jobs:
   pr-ignore:
-    # After a review, the job runs the check of the pull_request event again instead of
-    # checking by itself. It then goes by another name, so that a commit only ever has one
-    # check called "PR Ignore".
     name: ${{ github.event_name == 'pull_request_review' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
     runs-on: ubuntu-latest
     steps:
@@ -117,28 +106,15 @@ Only the latest review of each person counts, a dismissed review does not count,
 
 ### What happens after a review
 
-GitHub keeps the checks of different events apart. If the workflow simply checked again when a review is submitted, the commit would have two checks called "PR Ignore": the new one, and the one from before the review, which would still say that a review is required and would keep the pull request from merging.
-
-So after an approval, a request for changes or the dismissal of a review, PR Ignore does not produce a result of its own. It starts the existing "PR Ignore" check again, which then takes the review into account. That is what the `actions: write` permission and the two job names in the workflow are for. Reviews that only comment change nothing and are skipped.
-
-GitHub does not give workflows that permission for pull requests from forks. After a review of such a pull request, run the "PR Ignore" check again by hand with "Re-run jobs".
+GitHub does not give workflows the `actions: write` permission for pull requests from forks. After a review of such a pull request, run the "PR Ignore" check again by hand with "Re-run jobs".
 
 ### Details
-
-* **The check fails when in doubt.** If PR Ignore cannot read the pull request, its reviews or the `.prignore` files, the check fails. GitHub lists at most 3,000 changed files of a pull request; files beyond that count as needing review.
-* **The result is as fresh as the last event.** The check runs when the pull request is opened, changed or reviewed. If a `.prignore` file in the target branch changes afterwards, open pull requests keep their result until their next event. Enable "Require branches to be up to date before merging" if that matters to you.
-
-| Input | Default | |
-| --- | --- | --- |
-| `github-token` | `${{ github.token }}` | Token used to read the pull request, its reviews and the `.prignore` files, and to run the check again after a review. |
 
 | Output | |
 | --- | --- |
 | `ignored` | `true` when every changed file matches `.prignore`, so no review is required. |
 | `approved` | `true` when the pull request has files that need review and it is approved. |
 | `files-needing-review` | JSON array of the changed files that do not match `.prignore`. |
-
-The outputs are set by the check itself, not by the job that runs after a review.
 
 ## Development
 
