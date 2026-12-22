@@ -25825,7 +25825,11 @@ function isHttpError(error2, status) {
 }
 
 // src/recheck.ts
-var CHECK_EVENTS = /* @__PURE__ */ new Set(["pull_request", "pull_request_target"]);
+var CHECK_EVENTS = /* @__PURE__ */ new Set([
+  "pull_request",
+  "pull_request_target",
+  "pull_request_review"
+]);
 async function recheck(api, headSha, options = {}) {
   const {
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

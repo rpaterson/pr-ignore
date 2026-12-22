@@ -42,7 +42,11 @@ export interface RecheckOptions {
 }
 
 /** The events on which PR Ignore checks a pull request, and whose runs carry the result. */
-export const CHECK_EVENTS: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);
+export const CHECK_EVENTS: ReadonlySet<string> = new Set([
+  'pull_request',
+  'pull_request_target',
+  'pull_request_review',
+]);
 
 /**
  * Runs the check of commit `headSha` again, and returns the run that was restarted. Returns

@@ -99,7 +99,6 @@ permissions:
 jobs:
   pr-ignore:
     name: ${{ github.event_name == 'workflow_run' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped'
     runs-on: ubuntu-latest
     steps:
       - uses: rpaterson/pr-ignore@master
