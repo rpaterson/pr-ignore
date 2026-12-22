@@ -1,0 +1,20 @@
+# Tells the PR Ignore workflow that a pull request was reviewed, so that it runs its check
+# again. GitHub gives a workflow that runs on a review of a pull request from a fork a
+# read-only token, so this workflow cannot do that by itself. It needs no permissions.
+name: PR Ignore review
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  review:
+    name: Report the review
+    # A review that only comments does not change whether the pull request is approved.
+    if: github.event.review.state != 'commented'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "The PR Ignore workflow now runs its check again."

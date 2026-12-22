@@ -7,21 +7,20 @@ import {
   type Octokit,
   type PullRequestRef,
 } from './github.ts';
-import { changesApproval, recheck } from './recheck.ts';
+import { CHECK_EVENTS, recheck } from './recheck.ts';
 
 /** How many file names to print before summarising the rest. */
 const MAX_LISTED_FILES = 50;
 
 async function run(): Promise<void> {
-  const pr = pullRequestFromEvent();
   const octokit = getOctokit(core.getInput('github-token', { required: true }));
 
-  if (context.eventName === 'pull_request_review') {
+  if (context.eventName === 'workflow_run') {
     await runAgainAfterReview(octokit);
     return;
   }
 
-  const result = await checkPullRequest(createGitHubApi(octokit), pr);
+  const result = await checkPullRequest(createGitHubApi(octokit), pullRequestFromEvent());
   await report(result);
 
   core.setOutput('ignored', result.filesNeedingReview.length === 0 && result.review === undefined);
@@ -34,20 +33,19 @@ async function run(): Promise<void> {
 
 /**
  * A review does not get a result of its own: the check that the pull request already has is
- * run again, and sees the review. See recheck.ts for the reason.
+ * run again, and sees the review. See recheck.ts for the reason, and for why this happens
+ * when the workflow that runs on the review has completed.
  */
 async function runAgainAfterReview(octokit: Octokit): Promise<void> {
-  const { action, review, pull_request: pullRequest } = context.payload;
-  if (!changesApproval(action, review?.state)) {
+  const { conclusion, head_sha: headSha } = context.payload.workflow_run ?? {};
+  if (conclusion !== 'success') {
     core.info(
-      'This review does not change whether the pull request is approved, so the result of the PR Ignore check stands.',
+      `The workflow that reports reviews ended with "${conclusion}" instead of reporting one, so the result of the PR Ignore check stands.`,
     );
     return;
   }
-
-  const headSha: unknown = pullRequest?.head?.sha;
   if (typeof headSha !== 'string') {
-    throw new Error('The pull_request_review event does not name the commit that was reviewed.');
+    throw new Error('The workflow_run event does not name the commit that was reviewed.');
   }
 
   const run = await recheck(createWorkflowRunsApi(octokit, context.repo, context.runId), headSha);
@@ -59,9 +57,9 @@ async function runAgainAfterReview(octokit: Octokit): Promise<void> {
 
 function pullRequestFromEvent(): PullRequestRef {
   const number = context.payload.pull_request?.number;
-  if (typeof number !== 'number') {
+  if (!CHECK_EVENTS.has(context.eventName) || typeof number !== 'number') {
     throw new Error(
-      `PR Ignore only works on pull request events (pull_request, pull_request_target, pull_request_review), not "${context.eventName}".`,
+      `PR Ignore checks pull requests on the events ${[...CHECK_EVENTS].join(' and ')}, and runs its check again on workflow_run. It does not work on "${context.eventName}".`,
     );
   }
   return { ...context.repo, number };

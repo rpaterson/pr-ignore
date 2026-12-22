@@ -5,8 +5,10 @@ on:
   pull_request:
     # "edited" covers a change of the target branch, whose .prignore files apply.
     types: [opened, reopened, synchronize, edited]
-  pull_request_review:
-    types: [submitted, dismissed]
+  # A review of a pull request, reported by pr-ignore-review.yml.
+  workflow_run:
+    workflows: [PR Ignore review]
+    types: [completed]
 
 permissions:
   # Lets a review run the check again.
@@ -16,10 +18,10 @@ permissions:
 
 jobs:
   pr-ignore:
-    # After a review, the job runs the check of the pull_request event again instead of
-    # checking by itself. It then goes by another name, so that a commit only ever has one
-    # check called "PR Ignore".
-    name: ${{ github.event_name == 'pull_request_review' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
+    # After a review, the job runs the check of the pull request again instead of checking by
+    # itself. GitHub shows that job on the latest commit of the default branch, where it goes
+    # by another name.
+    name: ${{ github.event_name == 'workflow_run' && 'Re-run PR Ignore after review' || 'PR Ignore' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
