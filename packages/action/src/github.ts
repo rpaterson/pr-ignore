@@ -134,11 +134,13 @@ export function createWorkflowRunsApi(
     id: number;
     event: string;
     status: string | null;
+    conclusion: string | null;
     html_url: string;
   }): WorkflowRun => ({
     id: run.id,
     event: run.event,
     completed: run.status === 'completed',
+    conclusion: run.conclusion,
     url: run.html_url,
   });
 

@@ -25775,6 +25775,7 @@ function createWorkflowRunsApi(octokit, { owner, repo }, runId) {
     id: run2.id,
     event: run2.event,
     completed: run2.status === "completed",
+    conclusion: run2.conclusion,
     url: run2.html_url
   });
   return {
@@ -25858,6 +25859,7 @@ async function recheck(api, headSha, options = {}) {
       `The PR Ignore check of commit ${commit} is still running, so it cannot be run again. Run it again by hand once it has finished: ${latest.url}`
     );
   }
+  if (finished.conclusion === "action_required") return void 0;
   await api.rerun(finished);
   return finished;
 }
@@ -25889,8 +25891,15 @@ async function runAgainAfterReview(octokit) {
   if (typeof headSha !== "string") {
     throw new Error("The workflow_run event does not name the commit that was reviewed.");
   }
+  const commit = headSha.slice(0, 7);
   const run2 = await recheck(createWorkflowRunsApi(octokit, context2.repo, context2.runId), headSha);
-  const message = `Running the PR Ignore check of commit ${headSha.slice(0, 7)} again, so that it takes the review into account.`;
+  if (!run2) {
+    info(
+      `The PR Ignore check of commit ${commit} is waiting for approval to run. It takes the review into account when it does.`
+    );
+    return;
+  }
+  const message = `Running the PR Ignore check of commit ${commit} again, so that it takes the review into account.`;
   info(`${message} ${run2.url}`);
   summary.addHeading("PR Ignore", 3).addRaw(`${message}
 

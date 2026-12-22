@@ -169,6 +169,7 @@ describe('createWorkflowRunsApi', () => {
     run_number: id,
     event: 'pull_request',
     status: 'completed',
+    conclusion: 'success',
     html_url: `https://github.com/octo/repo/actions/runs/${id}`,
     ...extra,
   });
@@ -180,7 +181,7 @@ describe('createWorkflowRunsApi', () => {
         body: {
           workflow_runs: [
             run(5),
-            run(900, { event: 'workflow_run', status: 'in_progress' }),
+            run(900, { event: 'workflow_run', status: 'in_progress', conclusion: null }),
             run(8),
           ],
         },
@@ -192,18 +193,21 @@ describe('createWorkflowRunsApi', () => {
         id: 900,
         event: 'workflow_run',
         completed: false,
+        conclusion: null,
         url: 'https://github.com/octo/repo/actions/runs/900',
       },
       {
         id: 8,
         event: 'pull_request',
         completed: true,
+        conclusion: 'success',
         url: 'https://github.com/octo/repo/actions/runs/8',
       },
       {
         id: 5,
         event: 'pull_request',
         completed: true,
+        conclusion: 'success',
         url: 'https://github.com/octo/repo/actions/runs/5',
       },
     ]);
@@ -223,12 +227,15 @@ describe('createWorkflowRunsApi', () => {
 
   it('reads one run', async () => {
     const { runs } = apiWith({
-      'GET /repos/octo/repo/actions/runs/8': () => ({ body: run(8, { status: 'queued' }) }),
+      'GET /repos/octo/repo/actions/runs/8': () => ({
+        body: run(8, { status: 'queued', conclusion: null }),
+      }),
     });
     assert.deepEqual(await runs.getRun(8), {
       id: 8,
       event: 'pull_request',
       completed: false,
+      conclusion: null,
       url: 'https://github.com/octo/repo/actions/runs/8',
     });
   });
@@ -237,6 +244,7 @@ describe('createWorkflowRunsApi', () => {
     id: 8,
     event: 'pull_request',
     completed: true,
+    conclusion: 'success',
     url: 'https://github.com/octo/repo/actions/runs/8',
   };
 

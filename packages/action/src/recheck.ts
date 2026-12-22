@@ -18,6 +18,8 @@ export interface WorkflowRun {
   /** The event that started the run, such as `pull_request`. */
   event: string;
   completed: boolean;
+  /** How the run ended, once it has: `success`, `failure`, `action_required` and so on. */
+  conclusion: string | null;
   url: string;
 }
 
@@ -42,12 +44,15 @@ export interface RecheckOptions {
 /** The events on which PR Ignore checks a pull request, and whose runs carry the result. */
 export const CHECK_EVENTS: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);
 
-/** Runs the check of commit `headSha` again, and returns the run that was restarted. */
+/**
+ * Runs the check of commit `headSha` again, and returns the run that was restarted. Returns
+ * nothing when the check is waiting for a maintainer to approve it, and so has yet to run.
+ */
 export async function recheck(
   api: WorkflowRunsApi,
   headSha: string,
   options: RecheckOptions = {},
-): Promise<WorkflowRun> {
+): Promise<WorkflowRun | undefined> {
   const {
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     pollMs = 5_000,
@@ -88,6 +93,11 @@ export async function recheck(
         `Run it again by hand once it has finished: ${latest.url}`,
     );
   }
+
+  // GitHub holds back the workflows of a first pull request from a fork until a maintainer
+  // approves them. Such a check has not looked at anything yet and will see the review when
+  // it runs; running it from here would go around that approval.
+  if (finished.conclusion === 'action_required') return undefined;
 
   await api.rerun(finished);
   return finished;

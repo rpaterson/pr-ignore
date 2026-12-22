@@ -48,8 +48,16 @@ async function runAgainAfterReview(octokit: Octokit): Promise<void> {
     throw new Error('The workflow_run event does not name the commit that was reviewed.');
   }
 
+  const commit = headSha.slice(0, 7);
   const run = await recheck(createWorkflowRunsApi(octokit, context.repo, context.runId), headSha);
-  const message = `Running the PR Ignore check of commit ${headSha.slice(0, 7)} again, so that it takes the review into account.`;
+  if (!run) {
+    core.info(
+      `The PR Ignore check of commit ${commit} is waiting for approval to run. It takes the review into account when it does.`,
+    );
+    return;
+  }
+
+  const message = `Running the PR Ignore check of commit ${commit} again, so that it takes the review into account.`;
   core.info(`${message} ${run.url}`);
   core.summary.addHeading('PR Ignore', 3).addRaw(`${message}\n\n`).addLink('Check run', run.url);
   await writeSummary();
