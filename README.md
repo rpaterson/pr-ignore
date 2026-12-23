@@ -66,6 +66,24 @@ npm run build
 * It works on github.com, not on GitHub Enterprise Server.
 * GitHub loads the diffs of large files bit by bit. An ignored file whose diff has not been loaded yet is hidden until GitHub reports a comment or an annotation on it.
 
+## Why not `linguist-generated`?
+
+GitHub can collapse files in a pull request by itself: the diff of a path that `.gitattributes` marks as [`linguist-generated`](https://docs.github.com/github/administering-a-repository/customizing-how-changed-files-appear-on-github) is replaced by a "Load Diff" button. That is not a safe way to say which files need no review, because GitHub reads `.gitattributes` from the pull request's own branch. The author of a pull request decides what its reviewers see:
+
+* A pull request can mark its own files as generated, and GitHub collapses them at once.
+* It can mark `.gitattributes` as generated too, which collapses the change that does this.
+
+A reviewer who skips collapsed files can be led past a malicious change this way. The author of a pull request must not be able to hide files from its reviewers, which is why PR Ignore takes its rules from the target branch:
+
+| | `linguist-generated` in `.gitattributes` | `.prignore` |
+|---|---|---|
+| Whose rules apply | The pull request's own branch | The tip of the target branch |
+| A pull request adds a rule | Its own files are collapsed at once | No effect until it is merged |
+| A pull request changes the rules file | The change can be collapsed by its own rule | The change is always shown |
+| A rule is added to the target branch | Applies to a pull request once its branch contains the rule | Applies to every open pull request |
+
+GitHub's behaviour was tested in December 2026 on both versions of the "Files changed" tab, with pull requests that [add a rule](https://github.com/rpaterson/pr-ignore-fixtures/pull/10/files), [remove a rule](https://github.com/rpaterson/pr-ignore-fixtures/pull/11/files) and [lack a rule of their target branch](https://github.com/rpaterson/pr-ignore-fixtures/pull/12/files).
+
 ## Future improvements
 
 PR Ignore does not enforce review: whether a pull request needs an approval before it can be merged is up to the rules of your repository. A GitHub Action that requires an approval for exactly the files that do not match `.prignore` was built and removed again. [docs/github-action.md](docs/github-action.md) records what was learned and where to pick it up.
